@@ -3,8 +3,11 @@
 #include "../../lib/VulkanFramework/framework/libs/glm/vec2.hpp"
 #include "attribute.h"
 #include "method.h"
+#include "relation.h"
 
+#include <cstddef>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -78,6 +81,21 @@ public:
   std::vector<Attribute> getAttributes() const;
 
   /**
+   * @brief Find a relation by destination class name
+   *
+   * @param p_relation_dest Exact name of the destination class
+   * @return A copy of the relation or @c std::nullopt if absent
+   */
+  std::optional<Relation> getRelation(std::string p_relation_dest) const;
+
+  /**
+   * @brief Copy the outgoing relations in insertion order
+   *
+   * @return An independent copy of the relations
+   */
+  std::vector<Relation> getRelations() const;
+
+  /**
    * @brief Rename the class
    *
    * @param p_new_name New name
@@ -147,6 +165,21 @@ public:
    */
   void removeAttribute(std::string p_to_remove_attribute);
 
+  /**
+   * @brief Append a relation if its destination is unique within this class
+   *
+   * @param p_new_relation Relation to append
+   * @return True on insertion or false if the destination already exists
+   */
+  bool addRelation(Relation p_new_relation);
+
+  /**
+   * @brief Remove a relation by index, leaving the list unchanged for an invalid index
+   *
+   * @param p_relation_index Zero-based index in the relation list
+   */
+  void removeRelation(size_t p_relation_index);
+
 private:
   mutable std::mutex m_mutex;
   std::string m_name;
@@ -155,6 +188,7 @@ private:
   glm::vec2 m_dim{ 0.0f };
   std::vector<Method> m_methods;
   std::vector<Attribute> m_attributes;
+  std::vector<Relation> m_relations;
 };
 
 } // namespace model

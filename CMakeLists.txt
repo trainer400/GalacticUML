@@ -14,6 +14,7 @@ set(GALACTICUML_MODEL
     src/model/class.cpp
     src/model/method.cpp
     src/model/parameter.cpp
+    src/model/relation.cpp
     src/model/variable.cpp
 )
 

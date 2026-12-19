@@ -133,3 +133,64 @@ TEST_CASE("Concurrent additions retain each method") {
   value.removeMethod("first");
   CHECK(value.getMethods().size() == 100);
 }
+
+TEST_CASE("A class keeps the first relation to each destination") {
+  model::Class source;
+  model::Relation relation;
+  relation.setDestination("Node");
+  relation.setType(model::RelationType::COMPOSITION);
+  REQUIRE(source.addRelation(relation));
+
+  relation.setType(model::RelationType::DEPENDENCY);
+  CHECK_FALSE(source.addRelation(relation));
+  CHECK(source.getRelations().size() == 1);
+  CHECK(source.getRelation("Other") == std::nullopt);
+
+  auto found = source.getRelation("Node");
+  REQUIRE(found.has_value());
+  CHECK(found->getDestination() == "Node");
+  CHECK(found->getType() == model::RelationType::COMPOSITION);
+  found->setDestination("Other");
+  CHECK(source.getRelation("Node").has_value());
+}
+
+TEST_CASE("Removing a relation by index preserves order and independent copies") {
+  model::Class source;
+  model::Relation relation;
+  for (const char *destination : { "First", "Second", "Third" }) {
+    relation.setDestination(destination);
+    REQUIRE(source.addRelation(relation));
+  }
+
+  const model::Class copy = source;
+  const auto original     = source.getRelations();
+  source.removeRelation(3);
+  CHECK(source.getRelations().size() == 3);
+  source.removeRelation(1);
+  CHECK_FALSE(source.getRelation("Second").has_value());
+  const auto remaining = source.getRelations();
+  REQUIRE(remaining.size() == 2);
+  CHECK(remaining[0].getDestination() == "First");
+  CHECK(remaining[1].getDestination() == "Third");
+
+  CHECK(copy.getRelation("Second").has_value());
+  REQUIRE(original.size() == 3);
+  CHECK(original[1].getDestination() == "Second");
+  relation.setDestination("Second");
+  CHECK(source.addRelation(relation));
+}
+
+TEST_CASE("Concurrent additions to the same destination succeed exactly once") {
+  model::Class source;
+  model::Relation relation;
+  relation.setDestination("Node");
+  bool firstAdded  = false;
+  bool secondAdded = false;
+  std::thread first([&] { firstAdded = source.addRelation(relation); });
+  std::thread second([&] { secondAdded = source.addRelation(relation); });
+  first.join();
+  second.join();
+
+  CHECK(firstAdded != secondAdded);
+  CHECK(source.getRelations().size() == 1);
+}

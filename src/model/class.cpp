@@ -1,5 +1,6 @@
 #include "class.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace model {
@@ -17,6 +18,7 @@ Class &Class::operator=(const Class &p_other) {
     // Keep the copied members consistent with the class properties
     m_methods    = p_other.m_methods;
     m_attributes = p_other.m_attributes;
+    m_relations  = p_other.m_relations;
   }
   return *this;
 }
@@ -49,6 +51,20 @@ std::vector<Method> Class::getMethods() const {
 std::vector<Attribute> Class::getAttributes() const {
   std::lock_guard l(m_mutex);
   return m_attributes;
+}
+
+std::optional<Relation> Class::getRelation(std::string p_relation_dest) const {
+  std::lock_guard l(m_mutex);
+  const auto relation = std::ranges::find(m_relations, p_relation_dest, &Relation::getDestination);
+  if (relation == m_relations.end()) {
+    return std::nullopt;
+  }
+  return *relation;
+}
+
+std::vector<Relation> Class::getRelations() const {
+  std::lock_guard l(m_mutex);
+  return m_relations;
 }
 
 void Class::setName(std::string p_new_name) {
@@ -99,6 +115,24 @@ void Class::removeMethod(std::string p_to_remove_method) {
 void Class::removeAttribute(std::string p_to_remove_attribute) {
   std::lock_guard l(m_mutex);
   std::erase_if(m_attributes, [&](const Attribute &p_attribute) { return p_attribute.getName() == p_to_remove_attribute; });
+}
+
+bool Class::addRelation(Relation p_new_relation) {
+  // Keep the destination check and insertion under one lock to prevent concurrent duplicates
+  std::lock_guard l(m_mutex);
+  if (std::ranges::find(m_relations, p_new_relation.getDestination(), &Relation::getDestination) != m_relations.end()) {
+    return false;
+  }
+
+  m_relations.push_back(std::move(p_new_relation));
+  return true;
+}
+
+void Class::removeRelation(size_t p_relation_index) {
+  std::lock_guard l(m_mutex);
+  if (p_relation_index < m_relations.size()) {
+    m_relations.erase(m_relations.begin() + p_relation_index);
+  }
 }
 
 } // namespace model
