@@ -1,4 +1,4 @@
-#include "../src/model/class.h"
+#include "model/class.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <thread>

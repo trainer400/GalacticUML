@@ -21,6 +21,8 @@ set(GALACTICUML_MODEL
 add_library(model ${GALACTICUML_MODEL})
 target_link_libraries(model PUBLIC Threads::Threads)
 target_include_directories(model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_include_directories(model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib/VulkanFramework/framework)
+target_include_directories(model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib/VulkanFramework/framework/libs)
 
 # Tests
 set(CATCH_TESTS

@@ -1,11 +1,11 @@
 #pragma once
 
-#include "../../lib/VulkanFramework/framework/libs/glm/vec2.hpp"
 #include "attribute.h"
 #include "method.h"
 #include "relation.h"
 
 #include <cstddef>
+#include <glm/vec2.hpp>
 #include <mutex>
 #include <optional>
 #include <string>
