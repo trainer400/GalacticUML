@@ -1,0 +1,3 @@
+[submodule "lib/VulkanFramework"]
+	path = lib/VulkanFramework
+	url = https://github.com/trainer400/VulkanFramework.git
