@@ -5,11 +5,15 @@
 
 namespace model {
 
+Class::Class(size_t p_id)
+    : m_id(p_id) {}
+
 Class::Class(const Class &p_other) { *this = p_other; }
 
 Class &Class::operator=(const Class &p_other) {
   if (this != &p_other) {
     std::scoped_lock l(m_mutex, p_other.m_mutex);
+    m_id          = p_other.m_id;
     m_name        = p_other.m_name;
     m_thread_safe = p_other.m_thread_safe;
     m_pos         = p_other.m_pos;
@@ -21,6 +25,11 @@ Class &Class::operator=(const Class &p_other) {
     m_relations  = p_other.m_relations;
   }
   return *this;
+}
+
+size_t Class::getId() const {
+  std::lock_guard l(m_mutex);
+  return m_id;
 }
 
 std::string Class::getName() const {
@@ -53,9 +62,9 @@ std::vector<Attribute> Class::getAttributes() const {
   return m_attributes;
 }
 
-std::optional<Relation> Class::getRelation(std::string p_relation_dest) const {
+std::optional<Relation> Class::getRelation(size_t p_relation_id) const {
   std::lock_guard l(m_mutex);
-  const auto relation = std::ranges::find(m_relations, p_relation_dest, &Relation::getDestination);
+  const auto relation = std::ranges::find(m_relations, p_relation_id, &Relation::getId);
   if (relation == m_relations.end()) {
     return std::nullopt;
   }
@@ -118,20 +127,26 @@ void Class::removeAttribute(std::string p_to_remove_attribute) {
 }
 
 bool Class::addRelation(Relation p_new_relation) {
-  // Keep the destination check and insertion under one lock to prevent concurrent duplicates
+  const size_t id          = p_new_relation.getId();
+  const size_t destination = p_new_relation.getDestination();
+
+  // Check both keys and insert under one lock to prevent concurrent duplicates
   std::lock_guard l(m_mutex);
-  if (std::ranges::find(m_relations, p_new_relation.getDestination(), &Relation::getDestination) != m_relations.end()) {
-    return false;
+  for (const Relation &relation : m_relations) {
+    if (relation.getId() == id || relation.getDestination() == destination) {
+      return false;
+    }
   }
 
   m_relations.push_back(std::move(p_new_relation));
   return true;
 }
 
-void Class::removeRelation(size_t p_relation_index) {
+void Class::removeRelation(size_t p_relation_id) {
   std::lock_guard l(m_mutex);
-  if (p_relation_index < m_relations.size()) {
-    m_relations.erase(m_relations.begin() + p_relation_index);
+  const auto relation = std::ranges::find(m_relations, p_relation_id, &Relation::getId);
+  if (relation != m_relations.end()) {
+    m_relations.erase(relation);
   }
 }
 

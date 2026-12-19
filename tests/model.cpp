@@ -63,7 +63,7 @@ TEST_CASE("Removing a method removes every overload and preserves unrelated meth
   model::Method close;
   close.setName("close");
 
-  model::Class file;
+  model::Class file(1);
   file.setMethods({ read, readAll });
   model::Parameter count;
   count.setType("int");
@@ -81,7 +81,7 @@ TEST_CASE("Removing a method removes every overload and preserves unrelated meth
 }
 
 TEST_CASE("Class copies retain their geometry and own their members") {
-  model::Class point;
+  model::Class point(42);
   point.setName("Point");
   point.setThreadSafe(true);
   point.setPos({ -3.5f, 4.0f });
@@ -103,6 +103,7 @@ TEST_CASE("Class copies retain their geometry and own their members") {
   attributes.front().setName("z");
   CHECK(point.getAttributes().front().getName() == "y");
 
+  CHECK(copy.getId() == 42);
   CHECK(copy.getName() == "Point");
   CHECK(copy.isThreadSafe());
   CHECK(copy.getPos() == glm::vec2(-3.5f, 4.0f));
@@ -115,7 +116,7 @@ TEST_CASE("Class copies retain their geometry and own their members") {
 }
 
 TEST_CASE("Concurrent additions retain each method") {
-  model::Class value;
+  model::Class value(1);
   const auto append = [&](const char *p_name) {
     model::Method method;
     method.setName(p_name);
@@ -134,60 +135,72 @@ TEST_CASE("Concurrent additions retain each method") {
   CHECK(value.getMethods().size() == 100);
 }
 
-TEST_CASE("A class keeps the first relation to each destination") {
-  model::Class source;
-  model::Relation relation;
-  relation.setDestination("Node");
+TEST_CASE("A class rejects duplicate relation IDs and duplicate destinations independently") {
+  model::Class source(1);
+  model::Class destination(2);
+  model::Relation relation(10);
+  relation.setDestination(destination.getId());
   relation.setType(model::RelationType::COMPOSITION);
   REQUIRE(source.addRelation(relation));
 
+  // Reuse the ID with a different destination, then the destination with a different ID
+  relation.setDestination(3);
   relation.setType(model::RelationType::DEPENDENCY);
   CHECK_FALSE(source.addRelation(relation));
+  model::Relation duplicateDestination(11);
+  duplicateDestination.setDestination(destination.getId());
+  CHECK_FALSE(source.addRelation(duplicateDestination));
   CHECK(source.getRelations().size() == 1);
-  CHECK(source.getRelation("Other") == std::nullopt);
+  CHECK(source.getRelation(11) == std::nullopt);
+  CHECK(source.getRelation(destination.getId()) == std::nullopt);
 
-  auto found = source.getRelation("Node");
+  auto found = source.getRelation(10);
   REQUIRE(found.has_value());
-  CHECK(found->getDestination() == "Node");
+  CHECK(found->getId() == 10);
+  CHECK(found->getDestination() == 2);
   CHECK(found->getType() == model::RelationType::COMPOSITION);
-  found->setDestination("Other");
-  CHECK(source.getRelation("Node").has_value());
+  found->setDestination(3);
+  CHECK(source.getRelation(10).value().getDestination() == 2);
 }
 
-TEST_CASE("Removing a relation by index preserves order and independent copies") {
-  model::Class source;
-  model::Relation relation;
-  for (const char *destination : { "First", "Second", "Third" }) {
-    relation.setDestination(destination);
+TEST_CASE("Removing a relation by ID preserves order and independent copies") {
+  model::Class source(1);
+  for (const size_t id : { 50, 20, 70 }) {
+    model::Relation relation(id);
+    relation.setDestination(id + 1);
     REQUIRE(source.addRelation(relation));
   }
 
   const model::Class copy = source;
   const auto original     = source.getRelations();
-  source.removeRelation(3);
-  CHECK(source.getRelations().size() == 3);
+  // Neither a vector index nor a destination ID identifies the relation
   source.removeRelation(1);
-  CHECK_FALSE(source.getRelation("Second").has_value());
+  source.removeRelation(21);
+  CHECK(source.getRelations().size() == 3);
+  source.removeRelation(20);
+  CHECK_FALSE(source.getRelation(20).has_value());
   const auto remaining = source.getRelations();
   REQUIRE(remaining.size() == 2);
-  CHECK(remaining[0].getDestination() == "First");
-  CHECK(remaining[1].getDestination() == "Third");
+  CHECK(remaining[0].getId() == 50);
+  CHECK(remaining[1].getId() == 70);
+  CHECK(remaining[1].getDestination() == 71);
 
-  CHECK(copy.getRelation("Second").has_value());
+  CHECK(copy.getRelation(20).has_value());
   REQUIRE(original.size() == 3);
-  CHECK(original[1].getDestination() == "Second");
-  relation.setDestination("Second");
-  CHECK(source.addRelation(relation));
+  CHECK(original[1].getId() == 20);
+  CHECK(source.addRelation(original[1]));
 }
 
 TEST_CASE("Concurrent additions to the same destination succeed exactly once") {
-  model::Class source;
-  model::Relation relation;
-  relation.setDestination("Node");
+  model::Class source(1);
+  model::Relation firstRelation(10);
+  model::Relation secondRelation(11);
+  firstRelation.setDestination(2);
+  secondRelation.setDestination(2);
   bool firstAdded  = false;
   bool secondAdded = false;
-  std::thread first([&] { firstAdded = source.addRelation(relation); });
-  std::thread second([&] { secondAdded = source.addRelation(relation); });
+  std::thread first([&] { firstAdded = source.addRelation(firstRelation); });
+  std::thread second([&] { secondAdded = source.addRelation(secondRelation); });
   first.join();
   second.join();
 

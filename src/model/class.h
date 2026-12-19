@@ -20,8 +20,10 @@ class Class {
 public:
   /**
    * @brief Create an empty class at the origin with zero dimensions
+   *
+   * @param p_id Class ID
    */
-  Class() = default;
+  explicit Class(size_t p_id);
 
   /**
    * @brief Copy an existing class
@@ -37,6 +39,13 @@ public:
    * @return A reference to this class
    */
   Class &operator=(const Class &p_other);
+
+  /**
+   * @brief Get the class ID
+   *
+   * @return The ID of this class
+   */
+  size_t getId() const;
 
   /**
    * @brief Get the class name
@@ -81,12 +90,12 @@ public:
   std::vector<Attribute> getAttributes() const;
 
   /**
-   * @brief Find a relation by destination class name
+   * @brief Find a relation by ID
    *
-   * @param p_relation_dest Exact name of the destination class
+   * @param p_relation_id ID of the relation to find
    * @return A copy of the relation or @c std::nullopt if absent
    */
-  std::optional<Relation> getRelation(std::string p_relation_dest) const;
+  std::optional<Relation> getRelation(size_t p_relation_id) const;
 
   /**
    * @brief Copy the outgoing relations in insertion order
@@ -166,22 +175,23 @@ public:
   void removeAttribute(std::string p_to_remove_attribute);
 
   /**
-   * @brief Append a relation if its destination is unique within this class
+   * @brief Append a relation if both its ID and destination are unique within this class
    *
    * @param p_new_relation Relation to append
-   * @return True on insertion or false if the destination already exists
+   * @return True on insertion or false if the ID or destination already exists
    */
   bool addRelation(Relation p_new_relation);
 
   /**
-   * @brief Remove a relation by index, leaving the list unchanged for an invalid index
+   * @brief Remove a relation by ID if present
    *
-   * @param p_relation_index Zero-based index in the relation list
+   * @param p_relation_id ID of the relation to remove
    */
-  void removeRelation(size_t p_relation_index);
+  void removeRelation(size_t p_relation_id);
 
 private:
   mutable std::mutex m_mutex;
+  size_t m_id;
   std::string m_name;
   bool m_thread_safe = false;
   glm::vec2 m_pos{ 0.0f };

@@ -2,8 +2,8 @@
 
 #include "relationType.h"
 
+#include <cstddef>
 #include <mutex>
-#include <string>
 
 namespace model {
 
@@ -13,9 +13,11 @@ namespace model {
 class Relation {
 public:
   /**
-   * @brief Create a generalization with an empty destination
+   * @brief Create a generalization with destination ID zero
+   *
+   * @param p_id Relation ID
    */
-  Relation() = default;
+  explicit Relation(size_t p_id);
 
   /**
    * @brief Copy an existing relation
@@ -48,11 +50,18 @@ public:
   Relation &operator=(Relation &&p_other) noexcept;
 
   /**
-   * @brief Get the destination class name
+   * @brief Get the relation ID
    *
-   * @return A copy of the destination name
+   * @return The ID of this relation
    */
-  std::string getDestination() const;
+  size_t getId() const;
+
+  /**
+   * @brief Get the destination of this relation
+   *
+   * @return The ID of the destination class
+   */
+  size_t getDestination() const;
 
   /**
    * @brief Get the relation type
@@ -62,11 +71,11 @@ public:
   RelationType getType() const;
 
   /**
-   * @brief Set the destination class name
+   * @brief Set the destination class ID
    *
-   * @param p_new_destination New destination name
+   * @param p_new_destination New destination class ID
    */
-  void setDestination(std::string p_new_destination);
+  void setDestination(size_t p_new_destination);
 
   /**
    * @brief Set the relation type
@@ -77,8 +86,9 @@ public:
 
 private:
   mutable std::mutex m_mutex;
-  std::string m_relation_dest;
-  RelationType m_type = RelationType::GENERALIZATION;
+  size_t m_relation_id;
+  size_t m_relation_dest = 0;
+  RelationType m_type    = RelationType::GENERALIZATION;
 };
 
 } // namespace model
