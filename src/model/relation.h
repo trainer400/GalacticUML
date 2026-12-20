@@ -23,7 +23,7 @@ public:
    *
    * @return The ID of this relation
    */
-  size_t getId() const;
+  size_t getID() const;
 
   /**
    * @brief Get the destination of this relation

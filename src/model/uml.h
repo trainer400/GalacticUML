@@ -3,6 +3,7 @@
 #include "class.h"
 
 #include <cstddef>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -44,19 +45,33 @@ public:
   void removeClass(size_t p_id);
 
   /**
-   * @brief Find a class by ID
+   * @brief Find a stored class by ID
    *
    * @param p_id ID of the class to find
-   * @return A copy of the class or @c std::nullopt if absent
+   * @return A reference valid until the class is erased or the diagram is
+   * replaced or destroyed, or @c std::nullopt if absent
    */
-  std::optional<Class> getClass(size_t p_id) const;
+  std::optional<std::reference_wrapper<Class>> getClass(size_t p_id) &;
+  std::optional<std::reference_wrapper<const Class>> getClass(size_t p_id) const &;
 
   /**
-   * @brief Get all classes indexed by ID
+   * @brief Take a class from a temporary diagram without borrowing its storage
    *
-   * @return An independent copy of the class map
+   * @param p_id ID of the class to find
+   * @return The class or @c std::nullopt if absent
    */
-  std::map<size_t, Class> getClasses() const;
+  std::optional<Class> getClass(size_t p_id) &&;
+  std::optional<Class> getClass(size_t p_id) const && = delete;
+
+  /**
+   * @brief Access classes indexed by ID
+   *
+   * @return The stored map by reference, or by value for a temporary diagram
+   */
+  std::map<size_t, Class> &getClasses() &;
+  const std::map<size_t, Class> &getClasses() const &;
+  std::map<size_t, Class> getClasses() &&;
+  std::map<size_t, Class> getClasses() const && = delete;
 
 private:
   std::string m_name;

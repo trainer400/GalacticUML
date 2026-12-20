@@ -1,6 +1,7 @@
 #include "model/class.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <type_traits>
 
 template <typename T>
 concept HasProtection = requires(T &p_value) {
@@ -26,9 +27,8 @@ TEST_CASE("A method can return to an unspecified access level") {
 TEST_CASE("Method parameters retain their declaration order and qualifiers") {
   model::Parameter data;
   data.setName("data");
-  data.setType("char");
+  data.setType("char *");
   data.setConst(true);
-  data.setPtr(true);
   model::Parameter length;
   length.setName("length");
   length.setType("int");
@@ -43,12 +43,10 @@ TEST_CASE("Method parameters retain their declaration order and qualifiers") {
   const auto parameters = method.getParamList();
   REQUIRE(parameters.size() == 2);
   CHECK(parameters[0].getName() == "data");
-  CHECK(parameters[0].getType() == "char");
+  CHECK(parameters[0].getType() == "char *");
   CHECK(parameters[0].isConst());
-  CHECK(parameters[0].isPtr());
   CHECK(parameters[1].getName() == "length");
   CHECK_FALSE(parameters[1].isConst());
-  CHECK_FALSE(parameters[1].isPtr());
   CHECK(method.getName() == "write");
   CHECK(method.getReturnType() == "bool");
   CHECK(method.isStatic());
@@ -95,14 +93,17 @@ TEST_CASE("Class copies retain their geometry and own their members") {
   point.addAttribute(coordinate);
 
   const model::Class copy = point;
+  static_assert(std::is_same_v<decltype(copy.getAttributes()), const std::vector<model::Attribute> &>);
+  static_assert(std::is_same_v<decltype(copy.getMethods()), const std::vector<model::Method> &>);
+  static_assert(std::is_same_v<decltype(copy.getMethods().front().getParamList()), const std::vector<model::Parameter> &>);
   point.removeAttribute("x");
-  auto attributes = point.getAttributes();
+  auto &attributes = point.getAttributes();
   REQUIRE(attributes.size() == 1);
   CHECK(attributes.front().getName() == "y");
   attributes.front().setName("z");
-  CHECK(point.getAttributes().front().getName() == "y");
+  CHECK(point.getAttributes().front().getName() == "z");
 
-  CHECK(copy.getId() == 42);
+  CHECK(copy.getID() == 42);
   CHECK(copy.getName() == "Point");
   CHECK(copy.isThreadSafe());
   CHECK(copy.getPos() == glm::vec2(-3.5f, 4.0f));
@@ -114,7 +115,7 @@ TEST_CASE("Class copies retain their geometry and own their members") {
   CHECK(original.front().getProtection() == model::MemberProtection::PUBLIC);
 }
 
-TEST_CASE("Method and parameter getters return independent copies") {
+TEST_CASE("Method and parameter references update the owning class") {
   model::Class value(1);
   model::Parameter parameter;
   parameter.setName("count");
@@ -123,21 +124,23 @@ TEST_CASE("Method and parameter getters return independent copies") {
   method.setParamList({ parameter });
   value.addMethod(method);
 
-  auto methods = value.getMethods();
+  auto &methods = value.getMethods();
   REQUIRE(methods.size() == 1);
-  auto parameters = methods.front().getParamList();
+  auto &parameters = methods.front().getParamList();
   REQUIRE(parameters.size() == 1);
   parameters.front().setName("size");
-  CHECK(methods.front().getParamList().front().getName() == "count");
+  CHECK(value.getMethods().front().getParamList().front().getName() == "size");
   methods.front().setName("write");
-  CHECK(value.getMethods().front().getName() == "read");
+  CHECK(value.getMethods().front().getName() == "write");
+  CHECK(method.getName() == "read");
+  CHECK(method.getParamList().front().getName() == "count");
 }
 
 TEST_CASE("A class rejects duplicate relation IDs and duplicate destinations independently") {
   model::Class source(1);
   model::Class destination(2);
   model::Relation relation(10);
-  relation.setDestination(destination.getId());
+  relation.setDestination(destination.getID());
   relation.setType(model::RelationType::COMPOSITION);
   REQUIRE(source.addRelation(relation));
 
@@ -146,19 +149,25 @@ TEST_CASE("A class rejects duplicate relation IDs and duplicate destinations ind
   relation.setType(model::RelationType::DEPENDENCY);
   CHECK_FALSE(source.addRelation(relation));
   model::Relation duplicateDestination(11);
-  duplicateDestination.setDestination(destination.getId());
+  duplicateDestination.setDestination(destination.getID());
   CHECK_FALSE(source.addRelation(duplicateDestination));
   CHECK(source.getRelations().size() == 1);
   CHECK(source.getRelation(11) == std::nullopt);
-  CHECK(source.getRelation(destination.getId()) == std::nullopt);
+  CHECK(source.getRelation(destination.getID()) == std::nullopt);
 
   auto found = source.getRelation(10);
   REQUIRE(found.has_value());
-  CHECK(found->getId() == 10);
-  CHECK(found->getDestination() == 2);
-  CHECK(found->getType() == model::RelationType::COMPOSITION);
-  found->setDestination(3);
-  CHECK(source.getRelation(10).value().getDestination() == 2);
+  CHECK(found->get().getID() == 10);
+  CHECK(found->get().getDestination() == 2);
+  CHECK(found->get().getType() == model::RelationType::COMPOSITION);
+  found->get().setDestination(3);
+  CHECK(source.getRelations().front().getDestination() == 3);
+  source.getRelations().front().setType(model::RelationType::USAGE);
+  const model::Class &view = source;
+  CHECK(view.getRelation(10).value().get().getType() == model::RelationType::USAGE);
+  static_assert(std::is_same_v<decltype(view.getRelation(10).value().get()), const model::Relation &>);
+  static_assert(std::is_same_v<decltype(view.getRelations()), const std::vector<model::Relation> &>);
+  CHECK(&view.getRelation(10).value().get() == &view.getRelations().front());
 }
 
 TEST_CASE("Removing a relation by ID preserves order and independent copies") {
@@ -179,12 +188,12 @@ TEST_CASE("Removing a relation by ID preserves order and independent copies") {
   CHECK_FALSE(source.getRelation(20).has_value());
   const auto remaining = source.getRelations();
   REQUIRE(remaining.size() == 2);
-  CHECK(remaining[0].getId() == 50);
-  CHECK(remaining[1].getId() == 70);
+  CHECK(remaining[0].getID() == 50);
+  CHECK(remaining[1].getID() == 70);
   CHECK(remaining[1].getDestination() == 71);
 
   CHECK(copy.getRelation(20).has_value());
   REQUIRE(original.size() == 3);
-  CHECK(original[1].getId() == 20);
+  CHECK(original[1].getID() == 20);
   CHECK(source.addRelation(original[1]));
 }

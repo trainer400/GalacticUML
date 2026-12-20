@@ -8,7 +8,7 @@ namespace model {
 Class::Class(size_t p_id)
     : m_id(p_id) {}
 
-size_t Class::getId() const { return m_id; }
+size_t Class::getID() const { return m_id; }
 
 std::string Class::getName() const { return m_name; }
 
@@ -18,19 +18,47 @@ glm::vec2 Class::getPos() const { return m_pos; }
 
 glm::vec2 Class::getDimensions() const { return m_dim; }
 
-std::vector<Method> Class::getMethods() const { return m_methods; }
+std::vector<Method> &Class::getMethods() & { return m_methods; }
 
-std::vector<Attribute> Class::getAttributes() const { return m_attributes; }
+const std::vector<Method> &Class::getMethods() const & { return m_methods; }
 
-std::optional<Relation> Class::getRelation(size_t p_relation_id) const {
-  const auto relation = std::ranges::find(m_relations, p_relation_id, &Relation::getId);
+std::vector<Method> Class::getMethods() && { return std::move(m_methods); }
+
+std::vector<Attribute> &Class::getAttributes() & { return m_attributes; }
+
+const std::vector<Attribute> &Class::getAttributes() const & { return m_attributes; }
+
+std::vector<Attribute> Class::getAttributes() && { return std::move(m_attributes); }
+
+std::optional<std::reference_wrapper<Relation>> Class::getRelation(size_t p_relation_id) & {
+  const auto relation = std::ranges::find(m_relations, p_relation_id, &Relation::getID);
   if (relation == m_relations.end()) {
     return std::nullopt;
   }
   return *relation;
 }
 
-std::vector<Relation> Class::getRelations() const { return m_relations; }
+std::optional<std::reference_wrapper<const Relation>> Class::getRelation(size_t p_relation_id) const & {
+  const auto relation = std::ranges::find(m_relations, p_relation_id, &Relation::getID);
+  if (relation == m_relations.end()) {
+    return std::nullopt;
+  }
+  return *relation;
+}
+
+std::optional<Relation> Class::getRelation(size_t p_relation_id) && {
+  const auto found = getRelation(p_relation_id);
+  if (!found) {
+    return std::nullopt;
+  }
+  return found->get();
+}
+
+std::vector<Relation> &Class::getRelations() & { return m_relations; }
+
+const std::vector<Relation> &Class::getRelations() const & { return m_relations; }
+
+std::vector<Relation> Class::getRelations() && { return std::move(m_relations); }
 
 void Class::setName(std::string p_new_name) { m_name = std::move(p_new_name); }
 
@@ -57,11 +85,11 @@ void Class::removeAttribute(std::string p_to_remove_attribute) {
 }
 
 bool Class::addRelation(Relation p_new_relation) {
-  const size_t id          = p_new_relation.getId();
+  const size_t id          = p_new_relation.getID();
   const size_t destination = p_new_relation.getDestination();
 
   for (const Relation &relation : m_relations) {
-    if (relation.getId() == id || relation.getDestination() == destination) {
+    if (relation.getID() == id || relation.getDestination() == destination) {
       return false;
     }
   }
@@ -71,7 +99,7 @@ bool Class::addRelation(Relation p_new_relation) {
 }
 
 void Class::removeRelation(size_t p_relation_id) {
-  const auto relation = std::ranges::find(m_relations, p_relation_id, &Relation::getId);
+  const auto relation = std::ranges::find(m_relations, p_relation_id, &Relation::getID);
   if (relation != m_relations.end()) {
     m_relations.erase(relation);
   }

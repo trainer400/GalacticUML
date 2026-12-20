@@ -12,7 +12,11 @@ bool Method::isStatic() const { return m_static; }
 
 std::optional<MemberProtection> Method::getProtection() const { return m_protection; }
 
-std::vector<Parameter> Method::getParamList() const { return m_param_list; }
+std::vector<Parameter> &Method::getParamList() & { return m_param_list; }
+
+const std::vector<Parameter> &Method::getParamList() const & { return m_param_list; }
+
+std::vector<Parameter> Method::getParamList() && { return std::move(m_param_list); }
 
 void Method::setName(std::string p_new_name) { m_name = std::move(p_new_name); }
 

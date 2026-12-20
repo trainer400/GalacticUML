@@ -1,6 +1,7 @@
 #include "model/uml.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <type_traits>
 
 TEST_CASE("A diagram can be named and renamed") {
   model::UML diagram;
@@ -21,16 +22,24 @@ TEST_CASE("A diagram indexes classes by ID and preserves the original on duplica
 
   auto found = diagram.getClass(42);
   REQUIRE(found.has_value());
-  CHECK(found->getId() == 42);
-  CHECK(found->getName() == "Point");
+  CHECK(found->get().getID() == 42);
+  CHECK(found->get().getName() == "Point");
 
-  // Both lookup methods return independent copies
-  found->setName("Vertex");
-  auto classes = diagram.getClasses();
+  // Both lookup paths refer to the same stored class
+  auto &classes = diagram.getClasses();
   REQUIRE(classes.size() == 1);
-  CHECK(classes.at(42).getName() == "Point");
+  CHECK(&found->get() == &classes.at(42));
+  found->get().setName("Vertex");
+  CHECK(classes.at(42).getName() == "Vertex");
   classes.at(42).setName("Vector");
-  CHECK(diagram.getClass(42).value().getName() == "Point");
+
+  const model::UML &view = diagram;
+  const auto stored      = view.getClass(42);
+  REQUIRE(stored.has_value());
+  static_assert(std::is_same_v<decltype(stored->get()), const model::Class &>);
+  static_assert(std::is_same_v<decltype(view.getClasses()), const std::map<size_t, model::Class> &>);
+  CHECK(&stored->get() == &view.getClasses().at(42));
+  CHECK(stored->get().getName() == "Vector");
 }
 
 TEST_CASE("Removing a class frees its ID and leaves other classes in place") {

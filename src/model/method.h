@@ -48,11 +48,14 @@ public:
   std::optional<MemberProtection> getProtection() const;
 
   /**
-   * @brief Copy the parameters in declaration order
+   * @brief Access the parameters in declaration order
    *
-   * @return An independent copy of the parameter list
+   * @return The stored list by reference, or by value for a temporary object
    */
-  std::vector<Parameter> getParamList() const;
+  std::vector<Parameter> &getParamList() &;
+  const std::vector<Parameter> &getParamList() const &;
+  std::vector<Parameter> getParamList() &&;
+  std::vector<Parameter> getParamList() const && = delete;
 
   /**
    * @brief Rename the method

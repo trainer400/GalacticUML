@@ -5,6 +5,7 @@
 #include "relation.h"
 
 #include <cstddef>
+#include <functional>
 #include <glm/vec2.hpp>
 #include <optional>
 #include <string>
@@ -29,7 +30,7 @@ public:
    *
    * @return The ID of this class
    */
-  size_t getId() const;
+  size_t getID() const;
 
   /**
    * @brief Get the class name
@@ -60,33 +61,53 @@ public:
   glm::vec2 getDimensions() const;
 
   /**
-   * @brief Copy the methods in declaration order
+   * @brief Access the methods in declaration order
    *
-   * @return An independent copy of the methods, including overloads
+   * @return The stored list by reference, or by value for a temporary object
    */
-  std::vector<Method> getMethods() const;
+  std::vector<Method> &getMethods() &;
+  const std::vector<Method> &getMethods() const &;
+  std::vector<Method> getMethods() &&;
+  std::vector<Method> getMethods() const && = delete;
 
   /**
-   * @brief Copy the attributes in declaration order
+   * @brief Access the attributes in declaration order
    *
-   * @return An independent copy of the attributes
+   * @return The stored list by reference, or by value for a temporary object
    */
-  std::vector<Attribute> getAttributes() const;
+  std::vector<Attribute> &getAttributes() &;
+  const std::vector<Attribute> &getAttributes() const &;
+  std::vector<Attribute> getAttributes() &&;
+  std::vector<Attribute> getAttributes() const && = delete;
 
   /**
    * @brief Find a relation by ID
    *
    * @param p_relation_id ID of the relation to find
-   * @return A copy of the relation or @c std::nullopt if absent
+   * @return A reference to the stored relation or @c std::nullopt if absent
+   * @warning Vector reallocation or erasure may invalidate the reference
    */
-  std::optional<Relation> getRelation(size_t p_relation_id) const;
+  std::optional<std::reference_wrapper<Relation>> getRelation(size_t p_relation_id) &;
+  std::optional<std::reference_wrapper<const Relation>> getRelation(size_t p_relation_id) const &;
 
   /**
-   * @brief Copy the outgoing relations in insertion order
+   * @brief Get a relation from a temporary class without borrowing its storage
    *
-   * @return An independent copy of the relations
+   * @param p_relation_id ID of the relation to find
+   * @return The relation or @c std::nullopt if absent
    */
-  std::vector<Relation> getRelations() const;
+  std::optional<Relation> getRelation(size_t p_relation_id) &&;
+  std::optional<Relation> getRelation(size_t p_relation_id) const && = delete;
+
+  /**
+   * @brief Access the outgoing relations in insertion order
+   *
+   * @return The stored list by reference, or by value for a temporary object
+   */
+  std::vector<Relation> &getRelations() &;
+  const std::vector<Relation> &getRelations() const &;
+  std::vector<Relation> getRelations() &&;
+  std::vector<Relation> getRelations() const && = delete;
 
   /**
    * @brief Rename the class

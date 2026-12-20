@@ -5,7 +5,7 @@ namespace model {
 Relation::Relation(size_t p_id)
     : m_relation_id(p_id) {}
 
-size_t Relation::getId() const { return m_relation_id; }
+size_t Relation::getID() const { return m_relation_id; }
 
 size_t Relation::getDestination() const { return m_relation_dest; }
 
