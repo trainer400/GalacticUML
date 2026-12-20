@@ -1,6 +1,6 @@
 MAKEFLAGS += --no-print-directory
 
-.PHONY: all build tests test run-tests clean
+.PHONY: all build tests clean
 
 all build: tests
 
