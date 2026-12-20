@@ -1,0 +1,24 @@
+{
+  "configurations": [
+    {
+      "browse": {
+        "path": [
+          "${workspaceFolder}/**",
+          "/usr/include/**",
+          "/usr/local/include/**"
+        ],
+        "databaseFilename": "/root/.vscode-server/extensions/browse.vc.db",
+        "limitSymbolsToIncludedHeaders": false
+      },
+      "includePath": [
+        "${workspaceFolder}/**",
+        "/usr/include/**",
+        "/usr/local/include/**"
+      ],
+      "cppStandard": "c++20",
+      "compilerPath": "/usr/bin/gcc",
+      "name": "GalacticUML"
+    }
+  ],
+  "version": 4
+}
