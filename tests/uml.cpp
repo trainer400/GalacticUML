@@ -1,7 +1,6 @@
 #include "model/uml.h"
 
 #include <catch2/catch_test_macros.hpp>
-#include <thread>
 
 TEST_CASE("A diagram can be named and renamed") {
   model::UML diagram;
@@ -46,15 +45,16 @@ TEST_CASE("Removing a class frees its ID and leaves other classes in place") {
   CHECK(diagram.addClass(model::Class(7)));
 }
 
-TEST_CASE("Concurrent additions of the same class ID succeed exactly once") {
+TEST_CASE("A diagram copy retains its name and classes when the original changes") {
   model::UML diagram;
-  bool firstAdded  = false;
-  bool secondAdded = false;
-  std::thread first([&] { firstAdded = diagram.addClass(model::Class(42)); });
-  std::thread second([&] { secondAdded = diagram.addClass(model::Class(42)); });
-  first.join();
-  second.join();
+  diagram.setName("Geometry");
+  REQUIRE(diagram.addClass(model::Class(42)));
 
-  CHECK(firstAdded != secondAdded);
-  CHECK(diagram.getClasses().size() == 1);
+  const model::UML copy = diagram;
+  diagram.setName("Shapes");
+  diagram.removeClass(42);
+
+  CHECK(copy.getName() == "Geometry");
+  CHECK(copy.getClass(42).has_value());
+  CHECK(diagram.getClasses().empty());
 }

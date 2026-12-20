@@ -1,7 +1,6 @@
 #include "model/class.h"
 
 #include <catch2/catch_test_macros.hpp>
-#include <thread>
 
 template <typename T>
 concept HasProtection = requires(T &p_value) {
@@ -115,24 +114,23 @@ TEST_CASE("Class copies retain their geometry and own their members") {
   CHECK(original.front().getProtection() == model::MemberProtection::PUBLIC);
 }
 
-TEST_CASE("Concurrent additions retain each method") {
+TEST_CASE("Method and parameter getters return independent copies") {
   model::Class value(1);
-  const auto append = [&](const char *p_name) {
-    model::Method method;
-    method.setName(p_name);
-    for (int i = 0; i < 100; ++i) {
-      value.addMethod(method);
-    }
-  };
+  model::Parameter parameter;
+  parameter.setName("count");
+  model::Method method;
+  method.setName("read");
+  method.setParamList({ parameter });
+  value.addMethod(method);
 
-  std::thread first(append, "first");
-  std::thread second(append, "second");
-  first.join();
-  second.join();
-
-  CHECK(value.getMethods().size() == 200);
-  value.removeMethod("first");
-  CHECK(value.getMethods().size() == 100);
+  auto methods = value.getMethods();
+  REQUIRE(methods.size() == 1);
+  auto parameters = methods.front().getParamList();
+  REQUIRE(parameters.size() == 1);
+  parameters.front().setName("size");
+  CHECK(methods.front().getParamList().front().getName() == "count");
+  methods.front().setName("write");
+  CHECK(value.getMethods().front().getName() == "read");
 }
 
 TEST_CASE("A class rejects duplicate relation IDs and duplicate destinations independently") {
@@ -189,21 +187,4 @@ TEST_CASE("Removing a relation by ID preserves order and independent copies") {
   REQUIRE(original.size() == 3);
   CHECK(original[1].getId() == 20);
   CHECK(source.addRelation(original[1]));
-}
-
-TEST_CASE("Concurrent additions to the same destination succeed exactly once") {
-  model::Class source(1);
-  model::Relation firstRelation(10);
-  model::Relation secondRelation(11);
-  firstRelation.setDestination(2);
-  secondRelation.setDestination(2);
-  bool firstAdded  = false;
-  bool secondAdded = false;
-  std::thread first([&] { firstAdded = source.addRelation(firstRelation); });
-  std::thread second([&] { secondAdded = source.addRelation(secondRelation); });
-  first.join();
-  second.join();
-
-  CHECK(firstAdded != secondAdded);
-  CHECK(source.getRelations().size() == 1);
 }

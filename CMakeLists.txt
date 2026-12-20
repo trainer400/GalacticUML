@@ -5,7 +5,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 project("GalacticUML" LANGUAGES CXX)
 add_compile_options(-Wall -Wextra -Wpedantic)
 
-find_package(Threads REQUIRED)
 find_package(Catch2 3 REQUIRED)
 
 # Model
@@ -20,7 +19,6 @@ set(GALACTICUML_MODEL
 )
 
 add_library(model ${GALACTICUML_MODEL})
-target_link_libraries(model PUBLIC Threads::Threads)
 target_include_directories(model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_include_directories(model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib/VulkanFramework/framework)
 target_include_directories(model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib/VulkanFramework/framework/libs)

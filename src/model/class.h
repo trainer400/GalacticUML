@@ -6,7 +6,6 @@
 
 #include <cstddef>
 #include <glm/vec2.hpp>
-#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -24,21 +23,6 @@ public:
    * @param p_id Class ID
    */
   explicit Class(size_t p_id);
-
-  /**
-   * @brief Copy an existing class
-   *
-   * @param p_other Source class
-   */
-  Class(const Class &p_other);
-
-  /**
-   * @brief Copy the source class into this class
-   *
-   * @param p_other Source class
-   * @return A reference to this class
-   */
-  Class &operator=(const Class &p_other);
 
   /**
    * @brief Get the class ID
@@ -190,7 +174,6 @@ public:
   void removeRelation(size_t p_relation_id);
 
 private:
-  mutable std::mutex m_mutex;
   size_t m_id;
   std::string m_name;
   bool m_thread_safe = false;

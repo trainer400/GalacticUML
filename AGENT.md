@@ -4,7 +4,6 @@ GalacticUML is a software that allows programmers to implement new software by d
 ## Goals
  - Keep the final user interface as simple as possible;
  - Keep the code readable and elegant in its implementation;
- - Keep the project and the interfaces thread safe;
  - Do not rely on external libraries that are not present in lib/.
 
 ## Quality Rules

@@ -3,7 +3,6 @@
 #include "relationType.h"
 
 #include <cstddef>
-#include <mutex>
 
 namespace model {
 
@@ -18,36 +17,6 @@ public:
    * @param p_id Relation ID
    */
   explicit Relation(size_t p_id);
-
-  /**
-   * @brief Copy an existing relation
-   *
-   * @param p_other Source relation
-   */
-  Relation(const Relation &p_other);
-
-  /**
-   * @brief Copy the source relation into this relation
-   *
-   * @param p_other Source relation
-   * @return A reference to this relation
-   */
-  Relation &operator=(const Relation &p_other);
-
-  /**
-   * @brief Move an existing relation
-   *
-   * @param p_other Source relation
-   */
-  Relation(Relation &&p_other) noexcept;
-
-  /**
-   * @brief Move the source relation into this relation
-   *
-   * @param p_other Source relation
-   * @return A reference to this relation
-   */
-  Relation &operator=(Relation &&p_other) noexcept;
 
   /**
    * @brief Get the relation ID
@@ -85,7 +54,6 @@ public:
   void setType(RelationType p_new_type);
 
 private:
-  mutable std::mutex m_mutex;
   size_t m_relation_id;
   size_t m_relation_dest = 0;
   RelationType m_type    = RelationType::GENERALIZATION;

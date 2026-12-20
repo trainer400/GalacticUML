@@ -15,21 +15,6 @@ public:
   Parameter() = default;
 
   /**
-   * @brief Copy an existing parameter
-   *
-   * @param p_other Source parameter
-   */
-  Parameter(const Parameter &p_other);
-
-  /**
-   * @brief Copy the source parameter into this parameter
-   *
-   * @param p_other Source parameter
-   * @return A reference to this parameter
-   */
-  Parameter &operator=(const Parameter &p_other);
-
-  /**
    * @brief Check whether the parameter is const
    *
    * @return True if the parameter has the const qualifier

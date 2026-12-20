@@ -3,7 +3,6 @@
 #include "memberProtection.h"
 #include "parameter.h"
 
-#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -19,36 +18,6 @@ public:
    * @brief Create a non-static method with no specified access level
    */
   Method() = default;
-
-  /**
-   * @brief Copy an existing method
-   *
-   * @param p_other Source method
-   */
-  Method(const Method &p_other);
-
-  /**
-   * @brief Copy the source method into this method
-   *
-   * @param p_other Source method
-   * @return A reference to this method
-   */
-  Method &operator=(const Method &p_other);
-
-  /**
-   * @brief Move an existing method
-   *
-   * @param p_other Source method
-   */
-  Method(Method &&p_other) noexcept;
-
-  /**
-   * @brief Move the source method into this method
-   *
-   * @param p_other Source method
-   * @return A reference to this method
-   */
-  Method &operator=(Method &&p_other) noexcept;
 
   /**
    * @brief Get the method name
@@ -126,7 +95,6 @@ public:
   void clearProtection();
 
 private:
-  mutable std::mutex m_mutex;
   std::string m_name;
   std::string m_return_type;
   bool m_static = false;

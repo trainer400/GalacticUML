@@ -16,21 +16,6 @@ public:
   Attribute() = default;
 
   /**
-   * @brief Copy an existing attribute
-   *
-   * @param p_other Source attribute
-   */
-  Attribute(const Attribute &p_other);
-
-  /**
-   * @brief Copy the source attribute into this attribute
-   *
-   * @param p_other Source attribute
-   * @return A reference to this attribute
-   */
-  Attribute &operator=(const Attribute &p_other);
-
-  /**
    * @brief Get the attribute's access level
    *
    * @return The access level of the attribute

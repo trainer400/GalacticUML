@@ -4,7 +4,6 @@
 
 #include <cstddef>
 #include <map>
-#include <mutex>
 #include <optional>
 #include <string>
 
@@ -60,7 +59,6 @@ public:
   std::map<size_t, Class> getClasses() const;
 
 private:
-  mutable std::mutex m_mutex;
   std::string m_name;
   std::map<size_t, Class> m_classes;
 };
