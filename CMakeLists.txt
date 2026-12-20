@@ -15,6 +15,7 @@ set(GALACTICUML_MODEL
     src/model/method.cpp
     src/model/parameter.cpp
     src/model/relation.cpp
+    src/model/uml.cpp
     src/model/variable.cpp
 )
 
@@ -27,6 +28,7 @@ target_include_directories(model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib/VulkanFr
 # Tests
 set(CATCH_TESTS
     tests/model.cpp
+    tests/uml.cpp
 )
 
 add_executable(GalacticUML-tests ${CATCH_TESTS})

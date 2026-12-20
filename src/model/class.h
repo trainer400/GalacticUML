@@ -180,7 +180,7 @@ public:
    * @param p_new_relation Relation to append
    * @return True on insertion or false if the ID or destination already exists
    */
-  bool addRelation(Relation p_new_relation);
+  [[nodiscard]] bool addRelation(Relation p_new_relation);
 
   /**
    * @brief Remove a relation by ID if present
