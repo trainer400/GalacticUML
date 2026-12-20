@@ -3,10 +3,24 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 project("GalacticUML" LANGUAGES CXX)
-add_compile_options(-Wall -Wextra -Wpedantic)
 
 find_package(Catch2 3 REQUIRED)
 find_package(Threads REQUIRED)
+find_package(Vulkan REQUIRED)
+find_package(glfw3 REQUIRED)
+
+# Build the framework without its example executables
+set(FRAMEWORK_DIR ${CMAKE_CURRENT_SOURCE_DIR}/lib/VulkanFramework/framework)
+add_subdirectory(lib/VulkanFramework/framework)
+target_link_libraries(framework PUBLIC Vulkan::Vulkan glfw)
+target_include_directories(framework SYSTEM INTERFACE
+    ${FRAMEWORK_DIR}
+    ${FRAMEWORK_DIR}/libs
+    ${FRAMEWORK_DIR}/libs/ImGui
+    ${FRAMEWORK_DIR}/libs/ImPlot
+)
+
+add_compile_options(-Wall -Wextra -Wpedantic)
 
 # Model
 set(GALACTICUML_MODEL
@@ -21,8 +35,7 @@ set(GALACTICUML_MODEL
 
 add_library(model ${GALACTICUML_MODEL})
 target_include_directories(model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_include_directories(model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib/VulkanFramework/framework)
-target_include_directories(model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib/VulkanFramework/framework/libs)
+target_include_directories(model PUBLIC ${FRAMEWORK_DIR}/libs)
 
 # Controller
 set(GALACTICUML_CONTROLLER
@@ -31,6 +44,10 @@ set(GALACTICUML_CONTROLLER
 
 add_library(controller ${GALACTICUML_CONTROLLER})
 target_link_libraries(controller PUBLIC model Threads::Threads)
+
+# Application
+add_executable(GalacticUML src/main.cpp src/galacticUML.cpp)
+target_link_libraries(GalacticUML PRIVATE framework controller)
 
 # Tests
 set(CATCH_TESTS
