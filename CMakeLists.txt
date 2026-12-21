@@ -58,6 +58,10 @@ target_link_libraries(view PUBLIC controller framework)
 add_executable(GalacticUML src/main.cpp src/galacticUML.cpp)
 target_link_libraries(GalacticUML PRIVATE view)
 
+# Interactive fixture, built separately from the automated tests
+add_executable(GalacticUML-view-test EXCLUDE_FROM_ALL tests/viewTest.cpp src/galacticUML.cpp)
+target_link_libraries(GalacticUML-view-test PRIVATE view)
+
 # Tests
 set(CATCH_TESTS
     tests/controller.cpp

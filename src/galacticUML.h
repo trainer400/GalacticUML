@@ -13,6 +13,10 @@ class GalacticUML {
 public:
   GalacticUML() = default;
 
+  /** @brief Start the viewer with a prepared diagram */
+  explicit GalacticUML(void (&p_initialize)(controller::Controller &, view::ClassDiagramView &))
+      : m_gui(p_initialize) {}
+
   // The renderer keeps a callback bound to this instance
   GalacticUML(const GalacticUML &)            = delete;
   GalacticUML &operator=(const GalacticUML &) = delete;
