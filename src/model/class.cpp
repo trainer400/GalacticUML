@@ -14,9 +14,9 @@ std::string Class::getName() const { return m_name; }
 
 bool Class::isThreadSafe() const { return m_thread_safe; }
 
-glm::vec2 Class::getPos() const { return m_pos; }
+glm::ivec2 Class::getPos() const { return m_pos; }
 
-glm::vec2 Class::getDimensions() const { return m_dim; }
+glm::ivec2 Class::getDimensions() const { return m_dim; }
 
 std::vector<Method> &Class::getMethods() & { return m_methods; }
 
@@ -64,9 +64,9 @@ void Class::setName(std::string p_new_name) { m_name = std::move(p_new_name); }
 
 void Class::setThreadSafe(bool p_new_thread_safe) { m_thread_safe = p_new_thread_safe; }
 
-void Class::setPos(glm::vec2 p_new_pos) { m_pos = p_new_pos; }
+void Class::setPos(glm::ivec2 p_new_pos) { m_pos = p_new_pos; }
 
-void Class::setDimensions(glm::vec2 p_new_dimensions) { m_dim = p_new_dimensions; }
+void Class::setDimensions(glm::ivec2 p_new_dimensions) { m_dim = p_new_dimensions; }
 
 void Class::setMethods(std::vector<Method> p_new_methods) { m_methods = std::move(p_new_methods); }
 

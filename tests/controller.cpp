@@ -52,8 +52,8 @@ TEST_CASE("Class names are unique and editing a class preserves its ID") {
   const auto value = controller.getUML().getClass(point).value();
   CHECK(value.getID() == point);
   CHECK(value.getName() == "Point");
-  CHECK(value.getPos() == glm::vec2(-2, 8));
-  CHECK(value.getDimensions() == glm::vec2(100, 50));
+  CHECK(value.getPos() == glm::ivec2(-2, 8));
+  CHECK(value.getDimensions() == glm::ivec2(100, 50));
   CHECK(value.isThreadSafe());
   CHECK(controller.setClassThreadSafety(point, true));
   CHECK_FALSE(controller.changedFromLastGet());

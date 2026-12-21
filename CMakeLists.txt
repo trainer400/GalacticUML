@@ -45,19 +45,29 @@ set(GALACTICUML_CONTROLLER
 add_library(controller ${GALACTICUML_CONTROLLER})
 target_link_libraries(controller PUBLIC model Threads::Threads)
 
+# View
+add_library(view
+    src/view/classDiagramView.cpp
+    src/view/classView.cpp
+    src/view/gui.cpp
+    src/view/relationView.cpp
+)
+target_link_libraries(view PUBLIC controller framework)
+
 # Application
 add_executable(GalacticUML src/main.cpp src/galacticUML.cpp)
-target_link_libraries(GalacticUML PRIVATE framework controller)
+target_link_libraries(GalacticUML PRIVATE view)
 
 # Tests
 set(CATCH_TESTS
     tests/controller.cpp
     tests/model.cpp
     tests/uml.cpp
+    tests/view.cpp
 )
 
 add_executable(GalacticUML-tests ${CATCH_TESTS})
-target_link_libraries(GalacticUML-tests PRIVATE controller Catch2::Catch2WithMain)
+target_link_libraries(GalacticUML-tests PRIVATE view Catch2::Catch2WithMain)
 
 enable_testing()
 include(Catch)

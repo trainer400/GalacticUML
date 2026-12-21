@@ -70,7 +70,7 @@ public:
    * @param p_new_pos New position in the diagram
    * @return True on success or false for an invalid ID or index
    */
-  bool changeClassPos(size_t p_id, glm::vec2 p_new_pos);
+  bool changeClassPos(size_t p_id, glm::ivec2 p_new_pos);
 
   /**
    * @brief Resize a class
@@ -79,7 +79,7 @@ public:
    * @param p_new_class_dim New width and height
    * @return True on success or false for an invalid ID or index
    */
-  bool changeClassDimensions(size_t p_id, glm::vec2 p_new_class_dim);
+  bool changeClassDimensions(size_t p_id, glm::ivec2 p_new_class_dim);
 
   /**
    * @brief Set the thread safety property of a represented class

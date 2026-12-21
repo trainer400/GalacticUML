@@ -79,7 +79,7 @@ void GalacticUML::onUpdateSize() {
   }
 }
 
-void GalacticUML::onGUIUpdate() { ImGui::ShowDemoWindow(); }
+void GalacticUML::onGUIUpdate() { m_gui.draw(); }
 
 void GalacticUML::onClose() {
   m_logical_device->waitIdle();

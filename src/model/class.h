@@ -51,14 +51,14 @@ public:
    *
    * @return The horizontal and vertical coordinates of the class
    */
-  glm::vec2 getPos() const;
+  glm::ivec2 getPos() const;
 
   /**
    * @brief Get the width and height on the diagram
    *
    * @return The width and height of the class in diagram units
    */
-  glm::vec2 getDimensions() const;
+  glm::ivec2 getDimensions() const;
 
   /**
    * @brief Access the methods in declaration order
@@ -128,14 +128,14 @@ public:
    *
    * @param p_new_pos Horizontal and vertical coordinates in the diagram
    */
-  void setPos(glm::vec2 p_new_pos);
+  void setPos(glm::ivec2 p_new_pos);
 
   /**
    * @brief Set the width and height on the diagram
    *
    * @param p_new_dimensions Width and height in diagram units
    */
-  void setDimensions(glm::vec2 p_new_dimensions);
+  void setDimensions(glm::ivec2 p_new_dimensions);
 
   /**
    * @brief Replace all methods
@@ -198,8 +198,8 @@ private:
   size_t m_id;
   std::string m_name;
   bool m_thread_safe = false;
-  glm::vec2 m_pos{ 0.0f };
-  glm::vec2 m_dim{ 0.0f };
+  glm::ivec2 m_pos{ 0 };
+  glm::ivec2 m_dim{ 0 };
   std::vector<Method> m_methods;
   std::vector<Attribute> m_attributes;
   std::vector<Relation> m_relations;

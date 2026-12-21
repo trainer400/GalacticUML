@@ -1,5 +1,7 @@
 #pragma once
 
+#include "view/gui.h"
+
 #include <utils/defaultRenderer.h>
 
 #include <memory>
@@ -49,4 +51,5 @@ private:
   std::unique_ptr<framework::SwapChain> m_swap_chain;
   std::unique_ptr<framework::RenderPass> m_render_pass;
   std::unique_ptr<framework::FrameBufferCollection> m_frame_buffer_collection;
+  view::GUI m_gui;
 };

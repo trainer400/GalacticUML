@@ -81,8 +81,8 @@ TEST_CASE("Class copies retain their geometry and own their members") {
   model::Class point(42);
   point.setName("Point");
   point.setThreadSafe(true);
-  point.setPos({ -3.5f, 4.0f });
-  point.setDimensions({ 120.0f, 80.0f });
+  point.setPos({ -3, 4 });
+  point.setDimensions({ 120, 80 });
 
   model::Attribute coordinate;
   coordinate.setName("x");
@@ -106,8 +106,8 @@ TEST_CASE("Class copies retain their geometry and own their members") {
   CHECK(copy.getID() == 42);
   CHECK(copy.getName() == "Point");
   CHECK(copy.isThreadSafe());
-  CHECK(copy.getPos() == glm::vec2(-3.5f, 4.0f));
-  CHECK(copy.getDimensions() == glm::vec2(120.0f, 80.0f));
+  CHECK(copy.getPos() == glm::ivec2(-3, 4));
+  CHECK(copy.getDimensions() == glm::ivec2(120, 80));
   const auto original = copy.getAttributes();
   REQUIRE(original.size() == 2);
   CHECK(original.front().getName() == "x");

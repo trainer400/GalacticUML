@@ -152,11 +152,11 @@ bool Controller::changeClassName(size_t p_id, std::string p_new_name) {
   });
 }
 
-bool Controller::changeClassPos(size_t p_id, glm::vec2 p_new_pos) {
+bool Controller::changeClassPos(size_t p_id, glm::ivec2 p_new_pos) {
   return editClass(p_id, [&](model::Class &p_class) { return setValue(p_class, &model::Class::getPos, &model::Class::setPos, p_new_pos); });
 }
 
-bool Controller::changeClassDimensions(size_t p_id, glm::vec2 p_new_class_dim) {
+bool Controller::changeClassDimensions(size_t p_id, glm::ivec2 p_new_class_dim) {
   return editClass(
       p_id, [&](model::Class &p_class) { return setValue(p_class, &model::Class::getDimensions, &model::Class::setDimensions, p_new_class_dim); });
 }
