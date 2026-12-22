@@ -108,14 +108,13 @@ void ClassView::drawClass(const model::Class &p_class, const model::UML &) {
   draw->AddLine({ min.x, title_end }, { max.x, title_end }, line);
   draw->AddLine({ min.x, attributes_end }, { max.x, attributes_end }, line);
 
-  // Embolden the bundled font with a second, slightly offset stroke
+  // Center the class name in the title bar at the current zoom
   ImFont *font           = ImGui::GetFont();
   const std::string name = p_class.getName();
   const float width      = font->CalcTextSizeA(size, FLT_MAX, 0, name.c_str()).x;
   const float x          = (min.x + max.x - width) / 2;
   const float y          = (min.y + title_end - size) / 2;
   draw->AddText(font, size, { x, y }, ink, name.c_str());
-  draw->AddText(font, size, { x + std::max(1.0f, scale), y }, ink, name.c_str());
 
   // Clip long declarations at the class boundary
   const float left = min.x + 8 * scale;
