@@ -26,7 +26,9 @@ std::pair<glm::vec2, glm::vec2> detail::classBounds(const model::Class &p_class)
   return { { min.x, min.y }, { max.x, max.y } };
 }
 
-/** @brief Prefix a declaration only when a visibility was specified */
+/**
+ * @brief Prefix a declaration only when a visibility was specified
+ */
 static std::string visibility(std::optional<model::MemberProtection> p_protection) {
   if (!p_protection) {
     return {};
@@ -42,7 +44,9 @@ static std::string visibility(std::optional<model::MemberProtection> p_protectio
   return {};
 }
 
-/** @brief Format the declared type and name without adding a missing type */
+/**
+ * @brief Format the declared type and name without adding a missing type
+ */
 static std::string declaration(const model::Variable &p_variable) {
   std::string result = p_variable.getType();
   if (!result.empty()) {
@@ -51,7 +55,9 @@ static std::string declaration(const model::Variable &p_variable) {
   return result + p_variable.getName();
 }
 
-/** @brief Format a method with its ordered parameter list */
+/**
+ * @brief Format a method with its ordered parameter list
+ */
 static std::string signature(const model::Method &p_method) {
   std::string result = visibility(p_method.getProtection());
   if (p_method.isStatic()) {

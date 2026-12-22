@@ -12,7 +12,9 @@ TEST_CASE("A draw context borrows an optional controller") {
   CHECK(&context.getController()->get() == &controller);
 }
 
-/** @brief Exercise the same canvas and input handling without a display or Vulkan device */
+/**
+ * @brief Exercise the same canvas and input handling without a display or Vulkan device
+ */
 struct DiagramFrame {
   controller::Controller controller;
   view::ClassDiagramView diagram;
@@ -33,7 +35,9 @@ struct DiagramFrame {
     ImGui::DestroyContext();
   }
 
-  /** @brief Submit one frame and return its draw commands */
+  /**
+   * @brief Submit one frame and return its draw commands
+   */
   const ImDrawList &draw() {
     ImGui::NewFrame();
     ImGui::SetNextWindowPos({ 0, 0 });
@@ -48,7 +52,9 @@ struct DiagramFrame {
     return *list;
   }
 
-  /** @brief Get the clip rectangle of a single class in the left half of the viewport */
+  /**
+   * @brief Get the clip rectangle of a single class in the left half of the viewport
+   */
   ImVec4 bounds() {
     for (const auto &cmd : draw().CmdBuffer) {
       if (cmd.ClipRect.z < ImGui::GetIO().DisplaySize.x / 2 && cmd.ElemCount > 0) {

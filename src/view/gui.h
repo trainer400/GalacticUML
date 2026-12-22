@@ -5,15 +5,21 @@
 
 namespace view {
 
-/** @brief Own the application diagram and its controller */
+/**
+ * @brief Own the application diagram and its controller
+ */
 class GUI {
 public:
   GUI() = default;
 
-  /** @brief Populate the diagram and set the initial view before the first frame */
+  /**
+   * @brief Populate the diagram and set the initial view before the first frame
+   */
   explicit GUI(void (&p_initialize)(controller::Controller &, ClassDiagramView &)) { p_initialize(m_controller, m_uml_view); }
 
-  /** @brief Fill the application window with the diagram */
+  /**
+   * @brief Fill the application window with the diagram
+   */
   void draw();
 
 private:

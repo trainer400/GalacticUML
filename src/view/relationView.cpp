@@ -14,7 +14,9 @@ static constexpr ImU32 connector = IM_COL32(184, 209, 229, 255);
 
 static ImVec2 point(glm::vec2 p_pos) { return { p_pos.x, p_pos.y }; }
 
-/** @brief Limit dash generation to the part of the segment crossing the canvas */
+/**
+ * @brief Limit dash generation to the part of the segment crossing the canvas
+ */
 static void drawSegment(ImDrawList &p_draw, glm::vec2 p_start, glm::vec2 p_end, bool p_dashed) {
   if (!p_dashed) {
     p_draw.AddLine(point(p_start), point(p_end), connector, 1.5f);

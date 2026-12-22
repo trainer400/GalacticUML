@@ -9,13 +9,17 @@
 
 namespace fixture {
 
-/** @brief A typed attribute or parameter in the reference diagram */
+/**
+ * @brief A typed attribute or parameter in the reference diagram
+ */
 struct Field {
   const char *type;
   const char *name;
 };
 
-/** @brief An operation as written in the diagram */
+/**
+ * @brief An operation as written in the diagram
+ */
 struct Operation {
   const char *name;
   std::initializer_list<Field> parameters{};
@@ -23,14 +27,18 @@ struct Operation {
   model::MemberProtection protection = model::MemberProtection::PUBLIC;
 };
 
-/** @brief Fail at startup if the controller rejects part of the fixture */
+/**
+ * @brief Fail at startup if the controller rejects part of the fixture
+ */
 static void check(bool p_success, const char *p_name) {
   if (!p_success) {
     throw std::runtime_error(std::string("Could not add diagram element ") + p_name);
   }
 }
 
-/** @brief Populate the viewer through the same controller used for ordinary edits */
+/**
+ * @brief Populate the viewer through the same controller used for ordinary edits
+ */
 static void populate(controller::Controller &p_controller, view::ClassDiagramView &p_view) {
   p_controller.changeUMLName("GalacticUML");
 
@@ -261,7 +269,9 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
 
 } // namespace fixture
 
-/** @brief Run the interactive view test until its window is closed */
+/**
+ * @brief Run the interactive view test until its window is closed
+ */
 int main() {
   try {
     GalacticUML application(fixture::populate);

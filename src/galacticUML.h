@@ -13,7 +13,9 @@ class GalacticUML {
 public:
   GalacticUML() = default;
 
-  /** @brief Start the viewer with a prepared diagram */
+  /**
+   * @brief Start the viewer with a prepared diagram
+   */
   explicit GalacticUML(void (&p_initialize)(controller::Controller &, view::ClassDiagramView &))
       : m_gui(p_initialize) {}
 
@@ -32,16 +34,24 @@ public:
   void run();
 
 private:
-  /** @brief Draw the next frame when the window is visible */
+  /**
+   * @brief Draw the next frame when the window is visible
+   */
   void onUpdate();
 
-  /** @brief Rebuild the swap chain and its frame buffers after a resize */
+  /**
+   * @brief Rebuild the swap chain and its frame buffers after a resize
+   */
   void onUpdateSize();
 
-  /** @brief Describe the application interface for the current ImGui frame */
+  /**
+   * @brief Describe the application interface for the current ImGui frame
+   */
   void onGUIUpdate();
 
-  /** @brief Finish pending GPU work and release ImGui before GLFW shuts down */
+  /**
+   * @brief Finish pending GPU work and release ImGui before GLFW shuts down
+   */
   void onClose();
 
   std::shared_ptr<framework::Vulkan> m_vulkan;

@@ -6,16 +6,24 @@
 
 namespace view {
 
-/** @brief Display a UML snapshot in a pannable, zoomable diagram */
+/**
+ * @brief Display a UML snapshot in a pannable, zoomable diagram
+ */
 class ClassDiagramView : public DrawableElement {
 public:
-  /** @brief Draw the grid, relations and classes in that order */
+  /**
+   * @brief Draw the grid, relations and classes in that order
+   */
   void draw(DrawContext &p_context) override;
 
-  /** @brief Draw dots aligned with the diagram origin */
+  /**
+   * @brief Draw dots aligned with the diagram origin
+   */
   void drawDottedPattern();
 
-  /** @brief Set the upper left corner and visible extent in diagram units */
+  /**
+   * @brief Set the upper left corner and visible extent in diagram units
+   */
   void onViewUpdate(glm::vec2 p_new_pos, glm::vec2 p_new_dim);
 
 private:
