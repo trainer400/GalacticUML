@@ -68,7 +68,7 @@ void ClassView::drawClass(const model::Class &p_class, const model::UML &) {
   }
 
   // Keep the text and compartments aligned with the zoomed rectangle
-  const float scale          = ImPlot::GetPlotSize().x / ImPlot::GetPlotLimits().X.Size();
+  const float scale          = ImPlot::GetPlotSize().x / ImPlot::GetPlotLimits().X.Size() / PIXELS_PER_UNIT;
   const float size           = 13 * scale;
   const float row            = 18 * scale;
   const float title_end      = min.y + 28 * scale;

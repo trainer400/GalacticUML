@@ -47,15 +47,43 @@ struct DiagramFrame {
     ImGui::Render();
     return *list;
   }
+
+  /** @brief Get the clip rectangle of a single class in the left half of the viewport */
+  ImVec4 bounds() {
+    for (const auto &cmd : draw().CmdBuffer) {
+      if (cmd.ClipRect.z < ImGui::GetIO().DisplaySize.x / 2 && cmd.ElemCount > 0) {
+        return cmd.ClipRect;
+      }
+    }
+    FAIL("No class clip rectangle found");
+    return {};
+  }
 };
+
+TEST_CASE_METHOD(DiagramFrame, "A one-unit move shifts an automatically sized class by one grid interval") {
+  const size_t id = controller.addClass("Point").value();
+  REQUIRE(controller.changeClassPos(id, { 2, 3 }));
+  const auto initial = bounds();
+  CHECK(initial.x == 32);
+  CHECK(initial.y == 48);
+  CHECK(initial.z == 32 + 13 * 16);
+  CHECK(initial.w == 48 + 6 * 16);
+
+  REQUIRE(controller.changeClassPos(id, { 3, 2 }));
+  const auto moved = bounds();
+  CHECK(moved.x == initial.x + 16);
+  CHECK(moved.y == initial.y - 16);
+  CHECK(moved.z == initial.z + 16);
+  CHECK(moved.w == initial.w - 16);
+}
 
 TEST_CASE_METHOD(DiagramFrame, "A diagram renders each relation type between the closest class edges") {
   const size_t a = controller.addClass("Source").value();
   const size_t b = controller.addClass("Target").value();
-  REQUIRE(controller.changeClassPos(a, { 50, 50 }));
-  REQUIRE(controller.changeClassPos(b, { 450, 90 }));
-  REQUIRE(controller.changeClassDimensions(a, { 200, 120 }));
-  REQUIRE(controller.changeClassDimensions(b, { 180, 120 }));
+  REQUIRE(controller.changeClassPos(a, { 3, 3 }));
+  REQUIRE(controller.changeClassPos(b, { 28, 6 }));
+  REQUIRE(controller.changeClassDimensions(a, { 13, 8 }));
+  REQUIRE(controller.changeClassDimensions(b, { 12, 8 }));
   REQUIRE(controller.addAttribute(a, "name"));
   REQUIRE(controller.addMethod(a, "load"));
   REQUIRE(controller.addParameter(a, 0, "id"));
@@ -64,7 +92,7 @@ TEST_CASE_METHOD(DiagramFrame, "A diagram renders each relation type between the
   const int without_relation = draw().VtxBuffer.Size;
   CHECK_FALSE(controller.changedFromLastGet());
 
-  // The shared vertical interval is [90, 170], so both endpoints lie at y = 130
+  // The shared vertical interval is [6, 11] units, so both endpoints lie at y = 136 pixels
   for (const auto type : { model::RelationType::GENERALIZATION, model::RelationType::AGGREGATION, model::RelationType::COMPOSITION,
                            model::RelationType::DEPENDENCY, model::RelationType::USAGE, model::RelationType::REALIZATION }) {
     CAPTURE(type);
@@ -74,9 +102,9 @@ TEST_CASE_METHOD(DiagramFrame, "A diagram renders each relation type between the
     bool start = false;
     bool end   = false;
     for (const auto &vertex : list.VtxBuffer) {
-      if (vertex.pos.y > 127 && vertex.pos.y < 133) {
-        start |= vertex.pos.x > 248 && vertex.pos.x < 252;
-        end |= vertex.pos.x > 448 && vertex.pos.x < 452;
+      if (vertex.pos.y > 133 && vertex.pos.y < 139) {
+        start |= vertex.pos.x > 254 && vertex.pos.x < 258;
+        end |= vertex.pos.x > 446 && vertex.pos.x < 450;
       }
     }
     CHECK(start);
@@ -87,31 +115,20 @@ TEST_CASE_METHOD(DiagramFrame, "A diagram renders each relation type between the
 
 TEST_CASE_METHOD(DiagramFrame, "Pan and cursor-centered zoom move the projected class without editing its geometry") {
   const size_t id = controller.addClass("Point").value();
-  REQUIRE(controller.changeClassPos(id, { 100, 100 }));
-  REQUIRE(controller.changeClassDimensions(id, { 200, 100 }));
-
-  // Each class clips its declarations to its projected rectangle
-  auto bounds = [&]() {
-    for (const auto &cmd : draw().CmdBuffer) {
-      if (cmd.ClipRect.z < 400 && cmd.ElemCount > 0) {
-        return cmd.ClipRect;
-      }
-    }
-    FAIL("No class clip rectangle found");
-    return ImVec4{};
-  };
+  REQUIRE(controller.changeClassPos(id, { 6, 6 }));
+  REQUIRE(controller.changeClassDimensions(id, { 12, 6 }));
 
   ImGuiIO &io = ImGui::GetIO();
-  io.AddMousePosEvent(100, 100);
-  CHECK(bounds().z == 300);
+  io.AddMousePosEvent(96, 96);
+  CHECK(bounds().z == 288);
   io.AddMouseWheelEvent(0, 1);
-  CHECK(bounds().z == 300);
+  CHECK(bounds().z == 288);
 
   io.AddKeyEvent(ImGuiMod_Ctrl, true);
   io.AddMouseWheelEvent(0, 1);
   const auto zoomed = bounds();
-  CHECK(zoomed.x == Catch::Approx(100));
-  CHECK(zoomed.z > 300);
+  CHECK(zoomed.x == Catch::Approx(96));
+  CHECK(zoomed.z == Catch::Approx(96 + 192 * 1.15f));
 
   io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
   draw();
@@ -119,11 +136,35 @@ TEST_CASE_METHOD(DiagramFrame, "Pan and cursor-centered zoom move the projected 
   const auto moved = bounds();
   CHECK(moved.x == Catch::Approx(130));
   CHECK(moved.y == Catch::Approx(120));
-  CHECK(moved.z == Catch::Approx(zoomed.z + 30));
+  CHECK(moved.z == Catch::Approx(zoomed.z + 34));
   const auto value = controller.getUML().getClass(id);
   REQUIRE(value);
-  CHECK(value->getPos() == glm::ivec2(100, 100));
-  CHECK(value->getDimensions() == glm::ivec2(200, 100));
+  CHECK(value->getPos() == glm::ivec2(6, 6));
+  CHECK(value->getDimensions() == glm::ivec2(12, 6));
+}
+
+TEST_CASE_METHOD(DiagramFrame, "Grid dots stay at the same diagram coordinates across zoom levels") {
+  // Show the same region at each scale, with the first dot at (-1, 1)
+  for (float scale : { 0.25f, 1.0f, 4.0f }) {
+    CAPTURE(scale);
+    ImGui::GetIO().DisplaySize = { 128 * scale, 128 * scale };
+    diagram.onViewUpdate({ -1.25f, 0.5f }, { 8, 8 });
+
+    // Check the top left vertex of each two-pixel dot in drawing order
+    int vertices = 0;
+    for (const auto &vertex : draw().VtxBuffer) {
+      if (vertex.col != IM_COL32(56, 66, 83, 255)) {
+        continue;
+      }
+      if (vertices % 4 == 0) {
+        const int index = vertices / 4;
+        CHECK(vertex.pos.x + 1 == Catch::Approx((4 + 16 * (index % 8)) * scale));
+        CHECK(vertex.pos.y + 1 == Catch::Approx((8 + 16 * (index / 8)) * scale));
+      }
+      ++vertices;
+    }
+    CHECK(vertices == 8 * 8 * 4);
+  }
 }
 
 TEST_CASE_METHOD(DiagramFrame, "The empty GUI fills the viewport and redraws its grid after a resize") {
@@ -139,6 +180,7 @@ TEST_CASE_METHOD(DiagramFrame, "The empty GUI fills the viewport and redraws its
   const int initial = frame({ 800, 600 });
   const int smaller = frame({ 400, 300 });
   CHECK(smaller > 0);
-  CHECK(smaller < initial);
+  // A proportional resize keeps the same diagram area and grid intersections visible
+  CHECK(smaller == initial);
   CHECK(frame({ 800, 600 }) == initial);
 }

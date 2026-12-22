@@ -67,7 +67,7 @@ public:
    * @brief Move a class
    *
    * @param p_id Class ID
-   * @param p_new_pos New position in the diagram
+   * @param p_new_pos Upper left corner in whole diagram units
    * @return True on success or false for an invalid ID or index
    */
   bool changeClassPos(size_t p_id, glm::ivec2 p_new_pos);
@@ -76,7 +76,7 @@ public:
    * @brief Resize a class
    *
    * @param p_id Class ID
-   * @param p_new_class_dim New width and height
+   * @param p_new_class_dim Width and height in whole diagram units
    * @return True on success or false for an invalid ID or index
    */
   bool changeClassDimensions(size_t p_id, glm::ivec2 p_new_class_dim);

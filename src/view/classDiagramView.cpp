@@ -1,5 +1,6 @@
 #include "classDiagramView.h"
 
+#include "classBounds.h"
 #include "controller/controller.h"
 
 #include <algorithm>
@@ -21,12 +22,14 @@ void ClassDiagramView::draw(DrawContext &p_context) {
     return;
   }
 
-  // Start at one pixel per diagram unit and keep both axes at the same scale
+  // Keep the viewport in diagram units and the scale in pixels per unit
+  constexpr float min_scale = 0.25f * PIXELS_PER_UNIT;
+  constexpr float max_scale = 4.0f * PIXELS_PER_UNIT;
   const glm::vec2 pixels(size.x, size.y);
   if (m_view_dim.x == 0) {
-    onViewUpdate({}, pixels);
+    onViewUpdate({}, pixels / PIXELS_PER_UNIT);
   }
-  float scale         = std::clamp(std::hypot(pixels.x, pixels.y) / std::hypot(m_view_dim.x, m_view_dim.y), 0.25f, 4.0f);
+  float scale         = std::clamp(std::hypot(pixels.x, pixels.y) / std::hypot(m_view_dim.x, m_view_dim.y), min_scale, max_scale);
   glm::vec2 pos       = m_view_pos;
   const ImGuiIO &io   = ImGui::GetIO();
   const ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -37,7 +40,7 @@ void ClassDiagramView::draw(DrawContext &p_context) {
 
     // Keep the diagram point below the cursor stationary while zooming
     if (io.KeyCtrl && io.MouseWheel != 0) {
-      const float next = std::clamp(scale * std::pow(1.15f, io.MouseWheel), 0.25f, 4.0f);
+      const float next = std::clamp(scale * std::pow(1.15f, io.MouseWheel), min_scale, max_scale);
       pos += glm::vec2(io.MousePos.x - origin.x, io.MousePos.y - origin.y) * (1.0f / scale - 1.0f / next);
       scale = next;
     }
@@ -75,21 +78,17 @@ void ClassDiagramView::draw(DrawContext &p_context) {
 }
 
 void ClassDiagramView::drawDottedPattern() {
-  const ImVec2 origin = ImPlot::PlotToPixels(0, 0);
-  const ImVec2 start  = ImPlot::GetPlotPos();
-  const ImVec2 size   = ImPlot::GetPlotSize();
+  // Find the first visible grid intersection in diagram coordinates
+  const ImPlotRect limits = ImPlot::GetPlotLimits();
+  const double first_x    = std::ceil(limits.X.Min / DOT_SPACING) * DOT_SPACING;
+  const double first_y    = std::ceil(limits.Y.Min / DOT_SPACING) * DOT_SPACING;
 
-  // Double the grid interval until the dots are far enough apart to read
-  float step = DOT_SPACING * size.x / m_view_dim.x;
-  while (step < 16.0f) {
-    step *= 2;
-  }
-  const float first_x = start.x + std::fmod(origin.x - start.x, step);
-  const float first_y = start.y + std::fmod(origin.y - start.y, step);
-  auto *draw          = ImPlot::GetPlotDrawList();
-  for (float y = first_y; y < start.y + size.y; y += step) {
-    for (float x = first_x; x < start.x + size.x; x += step) {
-      draw->AddRectFilled({ x - 1, y - 1 }, { x + 1, y + 1 }, IM_COL32(56, 66, 83, 255));
+  // Project the grid with the same transform as the classes
+  auto *draw = ImPlot::GetPlotDrawList();
+  for (double y = first_y; y < limits.Y.Max; y += DOT_SPACING) {
+    for (double x = first_x; x < limits.X.Max; x += DOT_SPACING) {
+      const ImVec2 dot = ImPlot::PlotToPixels(x, y);
+      draw->AddRectFilled({ dot.x - 1, dot.y - 1 }, { dot.x + 1, dot.y + 1 }, IM_COL32(56, 66, 83, 255));
     }
   }
 }

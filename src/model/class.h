@@ -49,7 +49,7 @@ public:
   /**
    * @brief Get the position on the diagram
    *
-   * @return The horizontal and vertical coordinates of the class
+   * @return The upper left corner in whole diagram units
    */
   glm::ivec2 getPos() const;
 
@@ -126,7 +126,7 @@ public:
   /**
    * @brief Move the class on the diagram
    *
-   * @param p_new_pos Horizontal and vertical coordinates in the diagram
+   * @param p_new_pos Upper left corner in whole diagram units
    */
   void setPos(glm::ivec2 p_new_pos);
 

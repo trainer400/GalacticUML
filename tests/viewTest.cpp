@@ -1,6 +1,6 @@
 #include "galacticUML.h"
+#include "view/classBounds.h"
 
-#include <algorithm>
 #include <cstdlib>
 #include <exception>
 #include <initializer_list>
@@ -40,9 +40,9 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
                  model::MemberProtection p_access = model::MemberProtection::PRIVATE) {
     const auto id = p_controller.addClass(p_name);
     check(id.has_value(), p_name);
-    const int rows = std::max<size_t>(1, p_fields.size()) + std::max<size_t>(1, p_methods.size());
+    const int height = view::classHeight(p_fields.size(), p_methods.size());
     check(p_controller.changeClassPos(*id, p_pos), p_name);
-    check(p_controller.changeClassDimensions(*id, { p_width, 48 + 18 * rows }), p_name);
+    check(p_controller.changeClassDimensions(*id, { p_width, height }), p_name);
 
     size_t index = 0;
     for (const auto &field : p_fields) {
@@ -84,20 +84,20 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
 
   // Model and enumerations in the upper right
   const auto relation_type =
-      box("<<enumeration>> RelationType", { 1780, 320 }, 250,
+      box("<<enumeration>> RelationType", { 111, 20 }, 16,
           { { "", "GENERALIZATION" }, { "", "AGGREGATION" }, { "", "COMPOSITION" }, { "", "DEPENDENCY" }, { "", "USAGE" }, { "", "REALIZATION" } },
           {}, model::MemberProtection::PUBLIC);
-  const auto access = box("<<enumeration>> MemberProtection", { 3130, 430 }, 260, { { "", "PRIVATE" }, { "", "PUBLIC" }, { "", "PROTECTED" } }, {},
+  const auto access = box("<<enumeration>> MemberProtection", { 196, 27 }, 17, { { "", "PRIVATE" }, { "", "PUBLIC" }, { "", "PROTECTED" } }, {},
                           model::MemberProtection::PUBLIC);
 
-  const auto variable = box("Variable", { 2950, 44 }, 340, { { "std::string", "m_name" }, { "std::string", "m_type" } },
+  const auto variable = box("Variable", { 184, 3 }, 22, { { "std::string", "m_name" }, { "std::string", "m_type" } },
                             { { "getName" }, { "getType" }, { "setName", { name } }, { "setType", { type } } });
   const auto attribute =
-      box("Attribute", { 2660, 270 }, 415, { { "MemberProtection", "m_protection" } }, { { "getProtection" }, { "setProtection", { protection } } });
+      box("Attribute", { 166, 17 }, 26, { { "MemberProtection", "m_protection" } }, { { "getProtection" }, { "setProtection", { protection } } });
   const auto parameter =
-      box("Parameter", { 3440, 270 }, 270, { { "bool", "m_const" } }, { { "isConst" }, { "setConst", { { "bool", "p_new_const" } } } });
+      box("Parameter", { 215, 17 }, 17, { { "bool", "m_const" } }, { { "isConst" }, { "setConst", { { "bool", "p_new_const" } } } });
 
-  const auto method = box("Method", { 3220, 635 }, 520,
+  const auto method = box("Method", { 201, 40 }, 33,
                           { { "std::string", "m_name" },
                             { "std::string", "m_return_type" },
                             { "bool", "m_static" },
@@ -116,7 +116,7 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
                             { "clearProtection" } });
 
   const auto relation =
-      box("Relation", { 1730, 720 }, 385, { { "size_t", "m_relation_id" }, { "size_t", "m_relation_dest" }, { "RelationType", "m_type" } },
+      box("Relation", { 108, 45 }, 25, { { "size_t", "m_relation_id" }, { "size_t", "m_relation_dest" }, { "RelationType", "m_type" } },
           { { "getID" },
             { "getDestination" },
             { "getType" },
@@ -124,7 +124,7 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
             { "setType", { { "RelationType", "p_new_type" } } } });
 
   const Field relation_id{ "size_t", "p_relation_id" };
-  const auto klass = box("Class", { 2380, 530 }, 650,
+  const auto klass = box("Class", { 149, 33 }, 41,
                          { { "size_t", "m_id" },
                            { "std::string", "m_name" },
                            { "bool", "m_thread_safe" },
@@ -155,7 +155,7 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
                            { "[[nodiscard]] addRelation", { { "Relation", "p_new_relation" } }, "bool" },
                            { "removeRelation", { relation_id } } });
 
-  const auto uml = box("UML", { 2420, 1200 }, 550, { { "std::string", "m_name" }, { "std::map<size_t, Class>", "m_classes" } },
+  const auto uml = box("UML", { 151, 75 }, 35, { { "std::string", "m_name" }, { "std::map<size_t, Class>", "m_classes" } },
                        { { "getName" },
                          { "setName", { { "std::string", "p_name" } } },
                          { "[[nodiscard]] addClass", { { "Class", "p_new_class" } }, "bool" },
@@ -165,7 +165,7 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
 
   // Controller in the lower right
   const auto controller =
-      box("Controller", { 2180, 1460 }, 1040,
+      box("Controller", { 136, 91 }, 65,
           { { "UML", "m_uml_diagram" }, { "size_t", "m_class_id_counter" }, { "size_t", "m_relation_id_counter" }, { "bool", "m_changed" } },
           { { "getUML", {}, "UML" },
             { "changeUMLName", { name } },
@@ -201,12 +201,12 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
   const Field class_arg{ "Class", "p_class" };
   const Field source{ "size_t", "p_id_src" };
   const Field relation_arg{ "Relation", "p_relation" };
-  const auto draw_context  = box("DrawContext", { 550, 830 }, 525, { { "Controller*", "m_controller" } },
+  const auto draw_context  = box("DrawContext", { 34, 52 }, 33, { { "Controller*", "m_controller" } },
                                  { { "getController", {}, "std::optional<std::reference_wrapper<Controller>>" } });
-  const auto drawable      = box("<<Interface>> DrawableElement", { 620, 1040 }, 380, {}, { { "draw", { context } } });
-  const auto class_view    = box("ClassView", { 125, 1260 }, 425, {}, { { "drawClass", { class_arg, context } } });
-  const auto relation_view = box("RelationView", { 35, 1430 }, 565, {}, { { "drawRelation", { source, relation_arg, context } } });
-  const auto diagram       = box("ClassDiagramView", { 680, 1260 }, 510,
+  const auto drawable      = box("<<Interface>> DrawableElement", { 39, 65 }, 24, {}, { { "draw", { context } } });
+  const auto class_view    = box("ClassView", { 8, 79 }, 27, {}, { { "drawClass", { class_arg, context } } });
+  const auto relation_view = box("RelationView", { 2, 89 }, 36, {}, { { "drawRelation", { source, relation_arg, context } } });
+  const auto diagram       = box("ClassDiagramView", { 43, 79 }, 32,
                                  { { "static constexpr size_t", "DOT_SPACING = 1" },
                                    { "Vec2", "m_view_dim" },
                                    { "Vec2", "m_view_pos" },
@@ -217,9 +217,9 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
                                    { "drawRelation", { source, relation_arg } },
                                    { "onViewUpdate", { position, { "Vec2", "p_new_dim" } } } });
 
-  const auto gui = box("GUI", { 660, 1570 }, 300, { { "Controller", "m_controller" }, { "ClassDiagramView", "m_uml_view" } }, { { "draw" } });
+  const auto gui            = box("GUI", { 41, 98 }, 19, { { "Controller", "m_controller" }, { "ClassDiagramView", "m_uml_view" } }, { { "draw" } });
   const auto private_access = model::MemberProtection::PRIVATE;
-  const auto app            = box("GalacticUML", { 470, 1780 }, 670,
+  const auto app            = box("GalacticUML", { 29, 111 }, 42,
                                   { { "std::shared_ptr<framework::Vulkan>", "m_vulkan" },
                                     { "std::shared_ptr<framework::Window>", "m_window" },
                                     { "std::shared_ptr<framework::LogicalDevice>", "m_logical_device" },
@@ -260,7 +260,7 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
   connect(app, gui, model::RelationType::COMPOSITION);
 
   // Show the entire diagram at startup, leaving pan and zoom to the viewer
-  p_view.onViewUpdate({ 0, 0 }, { 3840, 2160 });
+  p_view.onViewUpdate({ 0, 0 }, { 240, 135 });
 }
 
 } // namespace fixture
