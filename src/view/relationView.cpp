@@ -1,10 +1,12 @@
 #include "relationView.h"
 
-#include "classBounds.h"
+#include "classView.h"
 
+#include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
+#include <implot.h>
 
 namespace view {
 
@@ -47,8 +49,8 @@ void RelationView::drawRelation(size_t p_id_src, const model::Relation &p_relati
 
   // On overlapping axes choose the center of the shared interval
   // On separated axes clamp to the two closest edges
-  const auto [a_min, a_max] = classBounds(source->get());
-  const auto [b_min, b_max] = classBounds(destination->get());
+  const auto [a_min, a_max] = detail::classBounds(source->get());
+  const auto [b_min, b_max] = detail::classBounds(destination->get());
   const glm::vec2 middle    = (glm::max(a_min, b_min) + glm::min(a_max, b_max)) / 2.0f;
   glm::vec2 start           = glm::clamp(middle, a_min, a_max);
   glm::vec2 end             = glm::clamp(middle, b_min, b_max);

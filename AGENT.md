@@ -9,7 +9,7 @@ GalacticUML is a software that allows programmers to implement new software by d
 ## Quality Rules
  - Keep the implementation small, sharp, easy to understand. Try to write elegant code in a state of grace. Don't settle for the first thing that comes to mind, try to find the most minimal and better working design. Don't introduce slop: very fragile code that just patches specific cases, dead code, useless code and code ways more complicated of how it should be:
  - Do not ignore errors and always try to produce robust and safe code;
- - Comment with doxygen (do not use ///) and comment well the code inside the functions (almost a comment for every chunk 3/4 lines of code). Don't terminate periods with '.';
+ - Comment with doxygen (do not use /// and do not comment on the same starting line like /** @brief .. */) and comment well the code inside the functions (almost a comment for every chunk 3/4 lines of code). Don't terminate periods with '.';
  - Prefer comments beside the implementation over separate design documents;
  - Prefer init-time memory allocation/stack memory allocation of dynamic memory allocation;
  - Do not git commit/push/pull/fetch by your own. Diff and log are allowed;

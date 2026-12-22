@@ -1,6 +1,5 @@
 #include "classDiagramView.h"
 
-#include "classBounds.h"
 #include "controller/controller.h"
 
 #include <algorithm>
@@ -23,11 +22,11 @@ void ClassDiagramView::draw(DrawContext &p_context) {
   }
 
   // Keep the viewport in diagram units and the scale in pixels per unit
-  constexpr float min_scale = 0.25f * PIXELS_PER_UNIT;
-  constexpr float max_scale = 4.0f * PIXELS_PER_UNIT;
+  constexpr float min_scale = 0.25f * detail::PIXELS_PER_UNIT;
+  constexpr float max_scale = 4.0f * detail::PIXELS_PER_UNIT;
   const glm::vec2 pixels(size.x, size.y);
   if (m_view_dim.x == 0) {
-    onViewUpdate({}, pixels / PIXELS_PER_UNIT);
+    onViewUpdate({}, pixels / detail::PIXELS_PER_UNIT);
   }
   float scale         = std::clamp(std::hypot(pixels.x, pixels.y) / std::hypot(m_view_dim.x, m_view_dim.y), min_scale, max_scale);
   glm::vec2 pos       = m_view_pos;

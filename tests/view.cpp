@@ -82,8 +82,9 @@ TEST_CASE_METHOD(DiagramFrame, "A diagram renders each relation type between the
   const size_t b = controller.addClass("Target").value();
   REQUIRE(controller.changeClassPos(a, { 3, 3 }));
   REQUIRE(controller.changeClassPos(b, { 28, 6 }));
-  REQUIRE(controller.changeClassDimensions(a, { 13, 8 }));
-  REQUIRE(controller.changeClassDimensions(b, { 12, 8 }));
+  // The source uses its automatic width and the target fits its height to its rows
+  REQUIRE(controller.changeClassDimensions(a, { 0, 8 }));
+  REQUIRE(controller.changeClassDimensions(b, { 12, 0 }));
   REQUIRE(controller.addAttribute(a, "name"));
   REQUIRE(controller.addMethod(a, "load"));
   REQUIRE(controller.addParameter(a, 0, "id"));

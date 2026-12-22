@@ -1,5 +1,4 @@
 #include "galacticUML.h"
-#include "view/classBounds.h"
 
 #include <cstdlib>
 #include <exception>
@@ -35,14 +34,13 @@ static void check(bool p_success, const char *p_name) {
 static void populate(controller::Controller &p_controller, view::ClassDiagramView &p_view) {
   p_controller.changeUMLName("GalacticUML");
 
-  // Each rectangle reserves a title and at least one row per compartment
+  // Leave the height at zero so the view fits all declarations to the grid
   auto box = [&](const char *p_name, glm::ivec2 p_pos, int p_width, std::initializer_list<Field> p_fields, std::initializer_list<Operation> p_methods,
                  model::MemberProtection p_access = model::MemberProtection::PRIVATE) {
     const auto id = p_controller.addClass(p_name);
     check(id.has_value(), p_name);
-    const int height = view::classHeight(p_fields.size(), p_methods.size());
     check(p_controller.changeClassPos(*id, p_pos), p_name);
-    check(p_controller.changeClassDimensions(*id, { p_width, height }), p_name);
+    check(p_controller.changeClassDimensions(*id, { p_width, 0 }), p_name);
 
     size_t index = 0;
     for (const auto &field : p_fields) {
@@ -198,24 +196,22 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
 
   // Preserve the pictured view signatures as sample data
   const Field context{ "DrawContext&", "p_context" };
+  const Field uml_context{ "UML&", "p_context" };
   const Field class_arg{ "Class", "p_class" };
   const Field source{ "size_t", "p_id_src" };
   const Field relation_arg{ "Relation", "p_relation" };
   const auto draw_context  = box("DrawContext", { 34, 52 }, 33, { { "Controller*", "m_controller" } },
                                  { { "getController", {}, "std::optional<std::reference_wrapper<Controller>>" } });
   const auto drawable      = box("<<Interface>> DrawableElement", { 39, 65 }, 24, {}, { { "draw", { context } } });
-  const auto class_view    = box("ClassView", { 8, 79 }, 27, {}, { { "drawClass", { class_arg, context } } });
-  const auto relation_view = box("RelationView", { 2, 89 }, 36, {}, { { "drawRelation", { source, relation_arg, context } } });
+  const auto class_view    = box("ClassView", { 8, 79 }, 27, {}, { { "drawClass", { class_arg, uml_context } } });
+  const auto relation_view = box("RelationView", { 2, 89 }, 36, {}, { { "drawRelation", { source, relation_arg, uml_context } } });
   const auto diagram       = box("ClassDiagramView", { 43, 79 }, 32,
                                  { { "static constexpr size_t", "DOT_SPACING = 1" },
                                    { "Vec2", "m_view_dim" },
                                    { "Vec2", "m_view_pos" },
                                    { "ClassView", "m_class_view" },
                                    { "RelationView", "m_relation_view" } },
-                                 { { "drawDottedPattern" },
-                                   { "drawClass", { class_arg } },
-                                   { "drawRelation", { source, relation_arg } },
-                                   { "onViewUpdate", { position, { "Vec2", "p_new_dim" } } } });
+                                 { { "drawDottedPattern" }, { "onViewUpdate", { position, { "Vec2", "p_new_dim" } } } });
 
   const auto gui            = box("GUI", { 41, 98 }, 19, { { "Controller", "m_controller" }, { "ClassDiagramView", "m_uml_view" } }, { { "draw" } });
   const auto private_access = model::MemberProtection::PRIVATE;

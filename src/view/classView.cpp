@@ -1,11 +1,30 @@
 #include "classView.h"
 
-#include "classBounds.h"
-
+#include <algorithm>
 #include <cfloat>
+#include <cmath>
+#include <implot.h>
 #include <string>
 
 namespace view {
+
+std::pair<glm::vec2, glm::vec2> detail::classBounds(const model::Class &p_class) {
+  const glm::vec2 pos = p_class.getPos();
+  glm::vec2 dim       = p_class.getDimensions();
+
+  // Round automatic dimensions up to whole grid units
+  if (dim.x <= 0) {
+    dim.x = std::ceil(200 / PIXELS_PER_UNIT);
+  }
+  if (dim.y <= 0) {
+    const size_t rows = std::max<size_t>(1, p_class.getAttributes().size()) + std::max<size_t>(1, p_class.getMethods().size());
+    dim.y             = std::ceil((48 + 18 * rows) / PIXELS_PER_UNIT);
+  }
+
+  const ImVec2 min = ImPlot::PlotToPixels(pos.x, pos.y);
+  const ImVec2 max = ImPlot::PlotToPixels(pos.x + dim.x, pos.y + dim.y);
+  return { { min.x, min.y }, { max.x, max.y } };
+}
 
 /** @brief Prefix a declaration only when a visibility was specified */
 static std::string visibility(std::optional<model::MemberProtection> p_protection) {
@@ -60,7 +79,7 @@ static std::string signature(const model::Method &p_method) {
 }
 
 void ClassView::drawClass(const model::Class &p_class, const model::UML &) {
-  const auto [min, max] = classBounds(p_class);
+  const auto [min, max] = detail::classBounds(p_class);
   const ImVec2 top_left(min.x, min.y);
   const ImVec2 bottom_right(max.x, max.y);
   if (!ImGui::IsRectVisible(top_left, bottom_right)) {
@@ -68,7 +87,7 @@ void ClassView::drawClass(const model::Class &p_class, const model::UML &) {
   }
 
   // Keep the text and compartments aligned with the zoomed rectangle
-  const float scale          = ImPlot::GetPlotSize().x / ImPlot::GetPlotLimits().X.Size() / PIXELS_PER_UNIT;
+  const float scale          = ImPlot::GetPlotSize().x / ImPlot::GetPlotLimits().X.Size() / detail::PIXELS_PER_UNIT;
   const float size           = 13 * scale;
   const float row            = 18 * scale;
   const float title_end      = min.y + 28 * scale;
