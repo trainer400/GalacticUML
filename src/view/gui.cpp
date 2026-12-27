@@ -19,6 +19,10 @@ void GUI::draw() {
   }
   ImGui::End();
   ImGui::PopStyleVar();
+
+  // GLFW 3.3 falls back to the arrow for both diagonal resize cursors
+  const auto cursor              = ImGui::GetMouseCursor();
+  ImGui::GetIO().MouseDrawCursor = cursor == ImGuiMouseCursor_ResizeNWSE || cursor == ImGuiMouseCursor_ResizeNESW;
 }
 
 } // namespace view

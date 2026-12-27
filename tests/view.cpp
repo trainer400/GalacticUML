@@ -391,6 +391,48 @@ TEST_CASE_METHOD(DiagramFrame, "Only a drag snaps to the closest eligible class 
   }
 }
 
+/**
+ * @brief Place a single class with all eight resize handles visible
+ */
+static void addResizeBox(controller::Controller &p_controller, view::ClassDiagramView &) {
+  const size_t id = p_controller.addClass("Box").value();
+  REQUIRE(p_controller.changeClassPos(id, { 4, 4 }));
+  REQUIRE(p_controller.changeClassDimensions(id, { 12, 8 }));
+}
+
+TEST_CASE_METHOD(DiagramFrame, "The GUI draws the diagonal cursor on each corner and throughout resizing") {
+  view::GUI gui(addResizeBox);
+  ImGuiIO &io = ImGui::GetIO();
+  auto frame  = [&](int p_x, int p_y) {
+    io.AddMousePosEvent(p_x * 16, p_y * 16);
+    ImGui::NewFrame();
+    gui.draw();
+    ImGui::Render();
+    return ImGui::GetMouseCursor();
+  };
+
+  // Hover all four corners, then drag the bottom right corner away from its original bounds
+  frame(8, 8);
+  CHECK(frame(4, 4) == ImGuiMouseCursor_ResizeNWSE);
+  CHECK(io.MouseDrawCursor);
+  CHECK(frame(16, 4) == ImGuiMouseCursor_ResizeNESW);
+  CHECK(io.MouseDrawCursor);
+  CHECK(frame(4, 12) == ImGuiMouseCursor_ResizeNESW);
+  CHECK(frame(16, 12) == ImGuiMouseCursor_ResizeNWSE);
+  io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+  frame(16, 12);
+  CHECK(frame(20, 15) == ImGuiMouseCursor_ResizeNWSE);
+  CHECK_FALSE(ImGui::GetForegroundDrawList(ImGui::GetMainViewport())->VtxBuffer.empty());
+
+  // Return control to the platform cursor when leaving the corner
+  io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+  frame(20, 15);
+  CHECK(frame(20, 8) == ImGuiMouseCursor_ResizeEW);
+  CHECK_FALSE(io.MouseDrawCursor);
+  CHECK(frame(8, 8) == ImGuiMouseCursor_Arrow);
+  CHECK_FALSE(io.MouseDrawCursor);
+}
+
 TEST_CASE_METHOD(DiagramFrame, "Each class side and corner resizes only the grabbed edges") {
   const size_t id = controller.addClass("Box").value();
   ImGuiIO &io     = ImGui::GetIO();
