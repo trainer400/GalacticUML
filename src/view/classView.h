@@ -1,7 +1,9 @@
 #pragma once
 
+#include "drawContext.h"
 #include "model/uml.h"
 
+#include <optional>
 #include <utility>
 
 struct ImFont;
@@ -30,9 +32,16 @@ public:
   /**
    * @brief Draw the title, attributes and methods of a class from the frame snapshot
    */
-  void drawClass(const model::Class &p_class, const model::UML &p_uml);
+  void drawClass(model::Class p_class, model::UML &p_uml, DrawContext &p_context);
+
+  /**
+   * @brief Preview a drag in the frame snapshot and commit its position on release
+   */
+  void handleDrag(model::UML &p_uml, DrawContext &p_context);
 
 private:
+  std::optional<size_t> m_dragged_class;
+  glm::vec2 m_drag_offset{ 0.0f };
   ImFont *m_font = nullptr; // Owned by the ImGui font atlas
 };
 

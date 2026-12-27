@@ -205,16 +205,19 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
 
   // Preserve the pictured view signatures as sample data
   const Field context{ "DrawContext&", "p_context" };
+  const Field uml_arg{ "UML&", "p_uml" };
   const Field uml_context{ "UML&", "p_context" };
   const Field class_arg{ "Class", "p_class" };
   const Field source{ "size_t", "p_id_src" };
   const Field relation_arg{ "Relation", "p_relation" };
-  const auto draw_context  = box("DrawContext", { 5, 4 }, 52, { { "Controller*", "m_controller" } },
-                                 { { "getController", {}, "std::optional<std::reference_wrapper<Controller>>" } });
-  const auto drawable      = box("<<Interface>> DrawableElement", { 19, 24 }, 24, {}, { { "draw", { context } } });
-  const auto class_view    = box("ClassView", { 54, 46 }, 32, {}, { { "drawClass", { class_arg, uml_context } } });
-  const auto relation_view = box("RelationView", { 54, 58 }, 50, {}, { { "drawRelation", { source, relation_arg, uml_context } } });
-  const auto diagram       = box("ClassDiagramView", { 14, 48 }, 34,
+  const auto draw_context = box("DrawContext", { 5, 4 }, 52, { { "Controller*", "m_controller" } },
+                                { { "getController", {}, "std::optional<std::reference_wrapper<Controller>>" } });
+  const auto drawable     = box("<<Interface>> DrawableElement", { 19, 24 }, 24, {}, { { "draw", { context } } });
+  const auto class_view =
+      box("ClassView", { 54, 56 }, 50, { { "std::optional<size_t>", "m_dragged_class" }, { "Vec2", "m_drag_offset" }, { "ImFont*", "m_font" } },
+          { { "drawClass", { class_arg, uml_arg, context } }, { "handleDrag", { uml_arg, context } } });
+  const auto relation_view = box("RelationView", { 54, 72 }, 50, {}, { { "drawRelation", { source, relation_arg, uml_context } } });
+  const auto diagram       = box("ClassDiagramView", { 14, 60 }, 34,
                                  { { "static constexpr size_t", "DOT_SPACING = 1" },
                                    { "Vec2", "m_view_dim" },
                                    { "Vec2", "m_view_pos" },

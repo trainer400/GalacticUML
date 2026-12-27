@@ -57,16 +57,17 @@ void ClassDiagramView::draw(DrawContext &p_context) {
     ImPlot::PushPlotClipRect();
     drawDottedPattern();
 
-    // Draw connectors behind the classes from one consistent snapshot
+    // Apply the preview before drawing either end of a connector
     if (auto controller = p_context.getController()) {
-      const model::UML uml = controller->get().getUML();
+      model::UML uml = controller->get().getUML();
+      m_class_view.handleDrag(uml, p_context);
       for (const auto &[id, source] : uml.getClasses()) {
         for (const auto &relation : source.getRelations()) {
           m_relation_view.drawRelation(id, relation, uml);
         }
       }
       for (const auto &[id, value] : uml.getClasses()) {
-        m_class_view.drawClass(value, uml);
+        m_class_view.drawClass(value, uml, p_context);
       }
     }
     ImPlot::PopPlotClipRect();

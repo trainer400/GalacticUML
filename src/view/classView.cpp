@@ -1,9 +1,13 @@
 #include "classView.h"
 
+#include "controller/controller.h"
+
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <glm/common.hpp>
 #include <implot.h>
+#include <ranges>
 #include <stdexcept>
 #include <string>
 
@@ -89,7 +93,55 @@ static std::string signature(const model::Method &p_method) {
   return result;
 }
 
-void ClassView::drawClass(const model::Class &p_class, const model::UML &) {
+void ClassView::handleDrag(model::UML &p_uml, DrawContext &p_context) {
+  constexpr auto button = ImGuiMouseButton_Left;
+  if (!m_dragged_class && (!ImGui::IsMouseClicked(button) || !ImGui::IsWindowHovered())) {
+    return;
+  }
+
+  // Cancel on Escape or when input was lost before the drop
+  const bool released = ImGui::IsMouseReleased(button);
+  if (ImGui::IsKeyPressed(ImGuiKey_Escape) || !ImGui::IsMousePosValid() || (!released && !ImGui::IsMouseDown(button))) {
+    m_dragged_class.reset();
+    return;
+  }
+
+  // Keep the grab point in diagram units across pan and zoom
+  const ImPlotPoint mouse = ImPlot::GetPlotMousePos();
+  const glm::vec2 cursor(mouse.x, mouse.y);
+  if (!m_dragged_class) {
+    // The last class drawn is on top when rectangles overlap
+    for (const auto &[id, value] : std::views::reverse(p_uml.getClasses())) {
+      const auto [min, max] = detail::classBounds(value);
+      if (ImGui::IsMouseHoveringRect({ min.x, min.y }, { max.x, max.y })) {
+        m_dragged_class = id;
+        m_drag_offset   = cursor - glm::vec2(value.getPos());
+        break;
+      }
+    }
+    return;
+  }
+
+  // Look up the class again because each frame has a fresh snapshot
+  const auto target = p_uml.getClass(*m_dragged_class);
+  if (!target) {
+    m_dragged_class.reset();
+    return;
+  }
+
+  // Snap only the final position, preserving fractional movement between frames
+  const glm::ivec2 position(glm::round(cursor - m_drag_offset));
+  if (released) {
+    m_dragged_class.reset();
+    const auto controller = p_context.getController();
+    if (!controller || !controller->get().changeClassPos(target->get().getID(), position)) {
+      return;
+    }
+  }
+  target->get().setPos(position);
+}
+
+void ClassView::drawClass(model::Class p_class, model::UML &, DrawContext &) {
   const auto [min, max] = detail::classBounds(p_class);
   const ImVec2 top_left(min.x, min.y);
   const ImVec2 bottom_right(max.x, max.y);

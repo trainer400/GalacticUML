@@ -195,6 +195,76 @@ TEST_CASE_METHOD(DiagramFrame, "Pan and cursor-centered zoom move the projected 
   CHECK(value->getDimensions() == glm::ivec2(12, 6));
 }
 
+TEST_CASE_METHOD(DiagramFrame, "Dragging previews the class and its connector together and commits only on drop") {
+  const size_t source = controller.addClass("Source").value();
+  const size_t target = controller.addClass("Target").value();
+  REQUIRE(controller.changeClassPos(source, { 2, 3 }));
+  REQUIRE(controller.changeClassPos(target, { 28, 6 }));
+  REQUIRE(controller.addRelation(source, target, model::RelationType::GENERALIZATION));
+
+  // Grab inside the class at 20 pixels per unit with a shifted viewport
+  diagram.onViewUpdate({ -1, 1 }, { 40, 30 });
+  ImGuiIO &io = ImGui::GetIO();
+  io.AddMousePosEvent(99, 74);
+  draw();
+  io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+  const auto initial = bounds();
+  CHECK(initial.x == 60);
+  CHECK(initial.y == 40);
+
+  // Move by roughly three units on each axis, keeping the original grab offset
+  io.AddMousePosEvent(156, 137);
+  const auto &preview = draw();
+  bool box            = false;
+  bool connector      = false;
+  for (const auto &cmd : preview.CmdBuffer) {
+    box |= cmd.ClipRect.x == 120 && cmd.ClipRect.y == 100;
+  }
+  for (const auto &vertex : preview.VtxBuffer) {
+    connector |= vertex.col == IM_COL32(184, 209, 229, 255) && vertex.pos.x > 378 && vertex.pos.x < 382 && vertex.pos.y > 158 && vertex.pos.y < 162;
+  }
+  CHECK(box);
+  CHECK(connector);
+  CHECK_FALSE(controller.changedFromLastGet());
+  CHECK(controller.getUML().getClass(source)->getPos() == glm::ivec2(2, 3));
+
+  // Account for motion on the release frame too
+  io.AddMousePosEvent(136, 157);
+  io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+  const auto dropped = bounds();
+  CHECK(dropped.x == 100);
+  CHECK(dropped.y == 120);
+  CHECK(controller.changedFromLastGet());
+  CHECK(controller.getUML().getClass(source)->getPos() == glm::ivec2(4, 7));
+}
+
+TEST_CASE_METHOD(DiagramFrame, "Dragging overlapping classes grabs only the topmost one and supports cancellation") {
+  const size_t bottom = controller.addClass("Bottom").value();
+  const size_t top    = controller.addClass("Top").value();
+  ImGuiIO &io         = ImGui::GetIO();
+  io.AddMousePosEvent(50, 20);
+  draw();
+  io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+  draw();
+  io.AddMousePosEvent(98, 84);
+  draw();
+
+  SECTION("Release moves only the top class") {
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    draw();
+    CHECK(controller.getUML().getClass(top)->getPos() == glm::ivec2(3, 4));
+  }
+  SECTION("Escape discards the preview even if the mouse keeps moving") {
+    io.AddKeyEvent(ImGuiKey_Escape, true);
+    draw();
+    io.AddMousePosEvent(150, 100);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    draw();
+    CHECK(controller.getUML().getClass(top)->getPos() == glm::ivec2(0, 0));
+  }
+  CHECK(controller.getUML().getClass(bottom)->getPos() == glm::ivec2(0, 0));
+}
+
 TEST_CASE_METHOD(DiagramFrame, "Grid dots stay at the same diagram coordinates across zoom levels") {
   // Show the same region at each scale, with the first dot at (-1, 1)
   for (float scale : { 0.25f, 1.0f, 4.0f }) {
