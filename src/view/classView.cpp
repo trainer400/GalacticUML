@@ -16,6 +16,16 @@ namespace view {
 static constexpr float TITLE_HEIGHT        = 28;
 static constexpr float ROW_HEIGHT          = 24;
 static constexpr float COMPARTMENT_PADDING = 10;
+static constexpr float FONT_SIZE           = 21;
+static constexpr float TEXT_PADDING        = 8;
+
+/**
+ * @brief Fit the title and both compartments to whole grid units
+ */
+static float contentHeight(const model::Class &p_class) {
+  const size_t rows = std::max<size_t>(1, p_class.getAttributes().size()) + std::max<size_t>(1, p_class.getMethods().size());
+  return std::ceil((TITLE_HEIGHT + 2 * COMPARTMENT_PADDING + ROW_HEIGHT * rows) / detail::PIXELS_PER_UNIT);
+}
 
 /**
  * @brief Resolve automatic dimensions in diagram units for drawing and alignment
@@ -28,8 +38,7 @@ static glm::vec2 classSize(const model::Class &p_class) {
     dim.x = std::ceil(200 / detail::PIXELS_PER_UNIT);
   }
   if (dim.y <= 0) {
-    const size_t rows = std::max<size_t>(1, p_class.getAttributes().size()) + std::max<size_t>(1, p_class.getMethods().size());
-    dim.y             = std::ceil((TITLE_HEIGHT + 2 * COMPARTMENT_PADDING + ROW_HEIGHT * rows) / detail::PIXELS_PER_UNIT);
+    dim.y = contentHeight(p_class);
   }
   return dim;
 }
@@ -101,6 +110,34 @@ static std::string signature(const model::Method &p_method) {
 }
 
 /**
+ * @brief Keep fractional character advances so rounding errors do not accumulate across a line
+ */
+static ImFont *loadClassFont() {
+  ImFontConfig config;
+  config.PixelSnapH = false;
+  auto *font        = ImGui::GetIO().Fonts->AddFontDefaultVector(&config);
+  if (!font) {
+    throw std::runtime_error("Could not load the embedded diagram font");
+  }
+  return font;
+}
+
+/**
+ * @brief Measure exactly the labels drawn by ClassView at the base zoom
+ */
+static glm::vec2 minimumSize(const model::Class &p_class, ImFont &p_font) {
+  const auto width = [&](const std::string &p_text) { return p_font.CalcTextSizeA(FONT_SIZE, FLT_MAX, 0, p_text.c_str()).x; };
+  float longest    = width(p_class.getName());
+  for (const auto &attribute : p_class.getAttributes()) {
+    longest = std::max(longest, width(visibility(attribute.getProtection()) + declaration(attribute)));
+  }
+  for (const auto &method : p_class.getMethods()) {
+    longest = std::max(longest, width(signature(method)));
+  }
+  return { std::ceil((longest + 2 * TEXT_PADDING) / detail::PIXELS_PER_UNIT), contentHeight(p_class) };
+}
+
+/**
  * @brief Connect aligned features with a dashed guide above the relation lines
  */
 static void drawGuide(int p_axis, float p_line, float p_start, float p_end) {
@@ -134,7 +171,14 @@ static void drawGuide(int p_axis, float p_line, float p_start, float p_end) {
 /**
  * @brief Choose the closest alignment on each axis before snapping to whole grid units
  */
-static glm::ivec2 snapPosition(const model::Class &p_dragged, const model::UML &p_uml, glm::vec2 p_pos, bool p_preview) {
+static void snapBounds(const model::UML &p_uml, size_t p_id, glm::vec2 &p_min, glm::vec2 &p_max, glm::vec2 p_side = {}, glm::vec2 p_minimum = {}) {
+  // Shift bypasses alignment on both preview and release
+  if (ImGui::GetIO().KeyShift) {
+    p_min = glm::round(p_min);
+    p_max = glm::round(p_max);
+    return;
+  }
+
   constexpr float snap_fraction = 0.05f;
   struct Match {
     float distance = FLT_MAX;
@@ -143,66 +187,100 @@ static glm::ivec2 snapPosition(const model::Class &p_dragged, const model::UML &
     float start;
     float end;
   } matches[2];
-  const glm::vec2 size = classSize(p_dragged);
-  glm::vec2 position   = p_pos;
+
+  const bool moving    = p_side == glm::vec2(0);
+  const glm::vec2 size = p_max - p_min;
+  glm::vec2 adjustment(0);
   for (const auto &[id, other] : p_uml.getClasses()) {
-    if (id == p_dragged.getID()) {
+    if (id == p_id) {
       continue;
     }
 
     const glm::vec2 origin = other.getPos();
     const glm::vec2 extent = classSize(other);
     for (int axis = 0; axis < 2; ++axis) {
+      if (!moving && p_side[axis] == 0) {
+        continue;
+      }
+
       // If several classes share a line, connect to the nearest one along it
       const int along     = 1 - axis;
       const float start   = origin[along];
       const float end     = start + extent[along];
-      const float gap     = std::max({ 0.0f, start - p_pos[along] - size[along], p_pos[along] - end });
+      const float gap     = std::max({ 0.0f, start - p_max[along], p_min[along] - end });
       auto &best          = matches[axis];
-      const auto consider = [&](float p_offset, float p_line) {
-        const float candidate = p_line - p_offset;
-        const float distance  = std::abs(candidate - p_pos[axis]);
-        if (distance <= snap_fraction * extent[axis] && (distance < best.distance || (distance == best.distance && gap < best.gap))) {
-          position[axis] = candidate;
-          best           = { distance, gap, p_line, start, end };
+      const auto consider = [&](float p_feature, float p_line, float p_factor = 1) {
+        const float delta    = p_line - p_feature;
+        const float distance = std::abs(delta);
+        const float shift    = delta * p_factor;
+        if (distance > snap_fraction * extent[axis] || size[axis] + p_side[axis] * shift < p_minimum[axis]) {
+          return;
+        }
+        if (distance < best.distance || (distance == best.distance && gap < best.gap)) {
+          adjustment[axis] = shift;
+          best             = { distance, gap, p_line, start, end };
         }
       };
 
-      // Match centers to centers and either edge to either reference edge
-      consider(size[axis] / 2, origin[axis] + extent[axis] / 2);
+      // Moving one edge shifts the center by half as much
+      consider((p_min[axis] + p_max[axis]) / 2, origin[axis] + extent[axis] / 2, moving ? 1 : 2);
       for (float edge : { origin[axis], origin[axis] + extent[axis] }) {
-        consider(0, edge);
-        consider(size[axis], edge);
+        if (p_side[axis] <= 0) {
+          consider(p_min[axis], edge);
+        }
+        if (p_side[axis] >= 0) {
+          consider(p_max[axis], edge);
+        }
       }
     }
   }
 
-  // Keep the guide on the reference even when its center falls between grid points
-  position = glm::round(position);
-  for (int axis = 0; p_preview && axis < 2; ++axis) {
-    const auto &match = matches[axis];
-    if (match.distance == FLT_MAX) {
-      continue;
+  // Round only the moving edges, preserving the original size during a drag
+  for (int axis = 0; axis < 2; ++axis) {
+    if (p_side[axis] <= 0) {
+      p_min[axis] = std::round(p_min[axis] + adjustment[axis]);
     }
-    // Span both classes from the first outer edge to the last
-    const int along   = 1 - axis;
-    const float start = std::min(position[along], match.start);
-    const float end   = std::max(position[along] + size[along], match.end);
-    drawGuide(axis, match.line, start, end);
+    if (moving) {
+      p_max[axis] = p_min[axis] + size[axis];
+    } else if (p_side[axis] > 0) {
+      p_max[axis] = std::round(p_max[axis] + adjustment[axis]);
+    }
   }
-  return glm::ivec2(position);
+
+  // Span both classes from the first outer edge to the last
+  if (!ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+    for (int axis = 0; axis < 2; ++axis) {
+      const auto &match = matches[axis];
+      if (match.distance != FLT_MAX) {
+        const int along = 1 - axis;
+        drawGuide(axis, match.line, std::min(p_min[along], match.start), std::max(p_max[along], match.end));
+      }
+    }
+  }
+}
+
+/**
+ * @brief Resolve the active class in this snapshot and end the gesture on release or cancellation
+ */
+static model::Class *activeClass(model::UML &p_uml, std::optional<size_t> &p_id) {
+  constexpr auto button = ImGuiMouseButton_Left;
+  const auto target     = p_uml.getClass(*p_id);
+  const bool released   = ImGui::IsMouseReleased(button);
+  if (!target || ImGui::IsKeyPressed(ImGuiKey_Escape) || !ImGui::IsMousePosValid() || (!released && !ImGui::IsMouseDown(button))) {
+    p_id.reset();
+    return nullptr;
+  }
+
+  // A click without movement must leave the class unchanged
+  if (released) {
+    p_id.reset();
+  }
+  const ImVec2 delta = ImGui::GetMouseDragDelta(button, 0);
+  return delta.x == 0 && delta.y == 0 ? nullptr : &target->get();
 }
 
 void ClassView::handleDrag(model::UML &p_uml, DrawContext &p_context) {
-  constexpr auto button = ImGuiMouseButton_Left;
-  if (!m_dragged_class && (!ImGui::IsMouseClicked(button) || !ImGui::IsWindowHovered())) {
-    return;
-  }
-
-  // Cancel on Escape or when input was lost before the drop
-  const bool released = ImGui::IsMouseReleased(button);
-  if (ImGui::IsKeyPressed(ImGuiKey_Escape) || !ImGui::IsMousePosValid() || (!released && !ImGui::IsMouseDown(button))) {
-    m_dragged_class.reset();
+  if (m_resized_class || (!m_dragged_class && (!ImGui::IsMouseClicked(ImGuiMouseButton_Left) || !ImGui::IsWindowHovered()))) {
     return;
   }
 
@@ -222,33 +300,120 @@ void ClassView::handleDrag(model::UML &p_uml, DrawContext &p_context) {
     return;
   }
 
-  // Look up the class again because each frame has a fresh snapshot
-  const auto target = p_uml.getClass(*m_dragged_class);
+  auto *target = activeClass(p_uml, m_dragged_class);
   if (!target) {
-    m_dragged_class.reset();
     return;
   }
 
-  // A click without movement must leave nearby classes where they are
-  const ImVec2 delta = ImGui::GetMouseDragDelta(button, 0);
-  if (delta.x == 0 && delta.y == 0) {
-    if (released) {
-      m_dragged_class.reset();
-    }
-    return;
-  }
-
-  // Read Shift on every frame, including the drop, so alignment can be toggled mid-drag
-  const glm::vec2 desired   = cursor - m_drag_offset;
-  const glm::ivec2 position = ImGui::GetIO().KeyShift ? glm::ivec2(glm::round(desired)) : snapPosition(target->get(), p_uml, desired, !released);
-  if (released) {
-    m_dragged_class.reset();
+  glm::vec2 position = cursor - m_drag_offset;
+  glm::vec2 end      = position + classSize(*target);
+  snapBounds(p_uml, target->getID(), position, end);
+  if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
     const auto controller = p_context.getController();
-    if (!controller || !controller->get().changeClassPos(target->get().getID(), position)) {
+    if (!controller || !controller->get().changeClassPos(target->getID(), position)) {
       return;
     }
   }
-  target->get().setPos(position);
+  target->setPos(position);
+}
+
+/**
+ * @brief Indicate the grabbed edge or diagonal with the platform cursor
+ */
+static void resizeCursor(glm::vec2 p_offset) {
+  if (p_offset.x == 0 || p_offset.y == 0) {
+    ImGui::SetMouseCursor(p_offset.x == 0 ? ImGuiMouseCursor_ResizeNS : ImGuiMouseCursor_ResizeEW);
+  } else {
+    ImGui::SetMouseCursor(p_offset.x * p_offset.y > 0 ? ImGuiMouseCursor_ResizeNWSE : ImGuiMouseCursor_ResizeNESW);
+  }
+}
+
+void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
+  if (m_dragged_class) {
+    return;
+  }
+
+  const ImPlotPoint mouse = ImPlot::GetPlotMousePos();
+  const glm::vec2 cursor(mouse.x, mouse.y);
+  if (!m_resized_class) {
+    if (!ImGui::IsWindowHovered() || !ImGui::IsMousePosValid()) {
+      return;
+    }
+
+    // Test the topmost class first, including a narrow band outside its border
+    constexpr float grip = 5;
+    const ImVec2 pointer = ImGui::GetMousePos();
+    for (const auto &[id, value] : std::views::reverse(p_uml.getClasses())) {
+      const auto [min, max] = detail::classBounds(value);
+      if (!ImGui::IsMouseHoveringRect({ min.x - grip, min.y - grip }, { max.x + grip, max.y + grip })) {
+        continue;
+      }
+
+      // Signed offsets from the center identify the moving edges, with zero for an untouched axis
+      glm::vec2 offset = cursor - glm::vec2(value.getPos()) - classSize(value) / 2.0f;
+      for (int axis = 0; axis < 2; ++axis) {
+        const float inset = std::min(grip, (max[axis] - min[axis]) / 4);
+        if (pointer[axis] > min[axis] + inset && pointer[axis] < max[axis] - inset) {
+          offset[axis] = 0;
+        }
+      }
+      if (offset != glm::vec2(0)) {
+        resizeCursor(offset);
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+          m_resized_class = id;
+          m_resize_offset = offset;
+        }
+      }
+      return;
+    }
+    return;
+  }
+
+  resizeCursor(m_resize_offset);
+  auto *target = activeClass(p_uml, m_resized_class);
+  if (!target) {
+    return;
+  }
+  if (!m_font) {
+    m_font = loadClassFont();
+  }
+
+  // The snapshot still has the original size, including automatic dimensions
+  const glm::vec2 size    = classSize(*target);
+  const glm::vec2 minimum = minimumSize(*target, *m_font);
+  const glm::vec2 side    = glm::sign(m_resize_offset);
+  glm::vec2 min           = target->getPos();
+  glm::vec2 max           = min + size;
+  const glm::vec2 delta   = cursor - (min + size / 2.0f + m_resize_offset);
+  for (int axis = 0; axis < 2; ++axis) {
+    if (side[axis] < 0) {
+      min[axis] = std::min(min[axis] + delta[axis], max[axis] - minimum[axis]);
+    } else if (side[axis] > 0) {
+      max[axis] = std::max(max[axis] + delta[axis], min[axis] + minimum[axis]);
+    }
+  }
+  snapBounds(p_uml, target->getID(), min, max, side, minimum);
+
+  // Preserve automatic sizing on any axis that did not change
+  glm::ivec2 dimensions = target->getDimensions();
+  for (int axis = 0; axis < 2; ++axis) {
+    if (max[axis] - min[axis] != size[axis]) {
+      dimensions[axis] = int(max[axis] - min[axis]);
+    }
+  }
+
+  // Commit through the existing controller operations only on release
+  const glm::ivec2 position(min);
+  if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+    const auto controller = p_context.getController();
+    const size_t id       = target->getID();
+    if (!controller || !controller->get().changeClassDimensions(id, dimensions) ||
+        (position != target->getPos() && !controller->get().changeClassPos(id, position))) {
+      return;
+    }
+  }
+  target->setPos(position);
+  target->setDimensions(dimensions);
 }
 
 void ClassView::drawClass(model::Class p_class, model::UML &, DrawContext &) {
@@ -259,19 +424,13 @@ void ClassView::drawClass(model::Class p_class, model::UML &, DrawContext &) {
     return;
   }
 
-  // Keep fractional character advances so rounding errors don't accumulate across a line
   if (!m_font) {
-    ImFontConfig config;
-    config.PixelSnapH = false;
-    m_font            = ImGui::GetIO().Fonts->AddFontDefaultVector(&config);
-    if (!m_font) {
-      throw std::runtime_error("Could not load the embedded diagram font");
-    }
+    m_font = loadClassFont();
   }
 
   // Keep the text and compartments aligned with the zoomed rectangle
   const float scale          = ImPlot::GetPlotSize().x / ImPlot::GetPlotLimits().X.Size() / detail::PIXELS_PER_UNIT;
-  const float size           = 21 * scale;
+  const float size           = FONT_SIZE * scale;
   const float row            = ROW_HEIGHT * scale;
   const float title_end      = min.y + TITLE_HEIGHT * scale;
   const float attributes_end = title_end + COMPARTMENT_PADDING * scale + row * std::max<size_t>(1, p_class.getAttributes().size());
@@ -297,7 +456,7 @@ void ClassView::drawClass(model::Class p_class, model::UML &, DrawContext &) {
   draw->AddText(m_font, size, { x, y }, ink, name.c_str());
 
   // Clip long declarations at the class boundary
-  const float left = min.x + 8 * scale;
+  const float left = min.x + TEXT_PADDING * scale;
   float cursor     = title_end + 7 * scale;
   for (const auto &attribute : p_class.getAttributes()) {
     const std::string text = visibility(attribute.getProtection()) + declaration(attribute);

@@ -214,10 +214,15 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
                                 { { "getController", {}, "std::optional<std::reference_wrapper<Controller>>" } });
   const auto drawable     = box("<<Interface>> DrawableElement", { 19, 24 }, 24, {}, { { "draw", { context } } });
   const auto class_view =
-      box("ClassView", { 54, 56 }, 50, { { "std::optional<size_t>", "m_dragged_class" }, { "Vec2", "m_drag_offset" }, { "ImFont*", "m_font" } },
-          { { "drawClass", { class_arg, uml_arg, context } }, { "handleDrag", { uml_arg, context } } });
-  const auto relation_view = box("RelationView", { 54, 72 }, 50, {}, { { "drawRelation", { source, relation_arg, uml_context } } });
-  const auto diagram       = box("ClassDiagramView", { 14, 60 }, 34,
+      box("ClassView", { 54, 55 }, 50,
+          { { "std::optional<size_t>", "m_dragged_class" },
+            { "std::optional<size_t>", "m_resized_class" },
+            { "Vec2", "m_drag_offset" },
+            { "Vec2", "m_resize_offset" },
+            { "ImFont*", "m_font" } },
+          { { "drawClass", { class_arg, uml_arg, context } }, { "handleDrag", { uml_arg, context } }, { "handleResize", { uml_arg, context } } });
+  const auto relation_view = box("RelationView", { 54, 74 }, 50, {}, { { "drawRelation", { source, relation_arg, uml_context } } });
+  const auto diagram       = box("ClassDiagramView", { 14, 62 }, 34,
                                  { { "static constexpr size_t", "DOT_SPACING = 1" },
                                    { "Vec2", "m_view_dim" },
                                    { "Vec2", "m_view_pos" },

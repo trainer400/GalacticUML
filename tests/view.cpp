@@ -391,6 +391,138 @@ TEST_CASE_METHOD(DiagramFrame, "Only a drag snaps to the closest eligible class 
   }
 }
 
+TEST_CASE_METHOD(DiagramFrame, "Each class side and corner resizes only the grabbed edges") {
+  const size_t id = controller.addClass("Box").value();
+  ImGuiIO &io     = ImGui::GetIO();
+  draw();
+  for (int x : { -1, 0, 1 }) {
+    for (int y : { -1, 0, 1 }) {
+      if (x == 0 && y == 0) {
+        continue;
+      }
+      CAPTURE(x, y);
+      REQUIRE(controller.changeClassPos(id, { 6, 6 }));
+      REQUIRE(controller.changeClassDimensions(id, { 12, 10 }));
+
+      // Grab three pixels inside the border and move diagonally by two units
+      const int mouse_x = 12 * 16 + x * (6 * 16 - 3);
+      const int mouse_y = 11 * 16 + y * (5 * 16 - 3);
+      io.AddMousePosEvent(mouse_x, mouse_y);
+      draw();
+      io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+      draw();
+      io.AddMousePosEvent(mouse_x + 32, mouse_y + 32);
+      const auto preview = bounds();
+      CHECK(preview.x == (x < 0 ? 8 : 6) * 16);
+      CHECK(preview.y == (y < 0 ? 8 : 6) * 16);
+      CHECK(preview.z == (x > 0 ? 20 : 18) * 16);
+      CHECK(preview.w == (y > 0 ? 18 : 16) * 16);
+      CHECK_FALSE(controller.changedFromLastGet());
+      CHECK(controller.getUML().getClass(id)->getDimensions() == glm::ivec2(12, 10));
+
+      io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+      draw();
+      const auto value = controller.getUML().getClass(id);
+      REQUIRE(value);
+      CHECK(value->getPos() == glm::ivec2(x < 0 ? 8 : 6, y < 0 ? 8 : 6));
+      CHECK(value->getDimensions() == glm::ivec2(12 + 2 * x, 10 + 2 * y));
+    }
+  }
+}
+
+TEST_CASE_METHOD(DiagramFrame, "Resizing an automatic class snaps only its moving edge and preserves automatic height") {
+  const size_t moving    = controller.addClass("Box").value();
+  const size_t reference = controller.addClass("Reference").value();
+  REQUIRE(controller.changeClassPos(moving, { 2, 2 }));
+  REQUIRE(controller.changeClassPos(reference, { 20, 9 }));
+  REQUIRE(controller.changeClassDimensions(reference, { 20, 20 }));
+
+  // The right edge is one unit from the reference at half zoom
+  diagram.onViewUpdate({}, { 100, 75 });
+  ImGuiIO &io = ImGui::GetIO();
+  io.AddMousePosEvent(15 * 8, 5 * 8);
+  draw();
+  io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+  draw();
+  io.AddMousePosEvent(19 * 8, 7 * 8);
+  const auto snapped = bounds();
+  CHECK(snapped.z == 20 * 8);
+  CHECK(snapped.w == 8 * 8);
+  const auto &guide = ImGui::GetForegroundDrawList(ImGui::GetMainViewport())->VtxBuffer;
+  REQUIRE_FALSE(guide.empty());
+  CHECK(std::ranges::all_of(guide, [](const ImDrawVert &p_vertex) { return std::abs(p_vertex.pos.x - 20 * 8) < 3; }));
+
+  SECTION("Release commits the aligned width") {
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    draw();
+    CHECK(controller.getUML().getClass(moving)->getDimensions() == glm::ivec2(18, 0));
+  }
+  SECTION("Shift bypasses the guide and the snap") {
+    io.AddKeyEvent(ImGuiMod_Shift, true);
+    CHECK(bounds().z == 19 * 8);
+    CHECK(ImGui::GetForegroundDrawList(ImGui::GetMainViewport())->VtxBuffer.empty());
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    draw();
+    CHECK(controller.getUML().getClass(moving)->getDimensions() == glm::ivec2(17, 0));
+  }
+  SECTION("Escape restores automatic width") {
+    io.AddKeyEvent(ImGuiKey_Escape, true);
+    CHECK(bounds().z == 15 * 8);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    draw();
+    CHECK(controller.getUML().getClass(moving)->getDimensions() == glm::ivec2(0, 0));
+  }
+}
+
+TEST_CASE_METHOD(DiagramFrame, "A center alignment adjusts the grabbed side while the opposite edge stays fixed") {
+  const size_t moving    = controller.addClass("Box").value();
+  const size_t reference = controller.addClass("Reference").value();
+  REQUIRE(controller.changeClassPos(moving, { 10, 4 }));
+  REQUIRE(controller.changeClassDimensions(moving, { 12, 8 }));
+  REQUIRE(controller.changeClassPos(reference, { 4, 21 }));
+  REQUIRE(controller.changeClassDimensions(reference, { 20, 8 }));
+
+  ImGuiIO &io = ImGui::GetIO();
+  io.AddMousePosEvent(10 * 16, 8 * 16);
+  draw();
+  io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+  draw();
+  io.AddMousePosEvent(5 * 16, 8 * 16);
+  const auto preview = bounds();
+  CHECK(preview.x == 6 * 16);
+  CHECK(preview.z == 22 * 16);
+  io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+  draw();
+  CHECK(controller.getUML().getClass(moving)->getPos() == glm::ivec2(6, 4));
+  CHECK(controller.getUML().getClass(moving)->getDimensions() == glm::ivec2(16, 8));
+}
+
+TEST_CASE_METHOD(DiagramFrame, "Resizing past the opposite corner leaves room for every declaration") {
+  const size_t id = controller.addClass("Point").value();
+  REQUIRE(controller.changeClassPos(id, { 2, 2 }));
+  REQUIRE(controller.changeClassDimensions(id, { 20, 16 }));
+  REQUIRE(controller.addAttribute(id, "x"));
+  REQUIRE(controller.addAttribute(id, "y"));
+  REQUIRE(controller.addMethod(id, "translatePoint"));
+  REQUIRE(controller.changeMethodProtection(id, 0, model::MemberProtection::PUBLIC));
+  REQUIRE(controller.addMethod(id, "reset"));
+
+  ImGuiIO &io = ImGui::GetIO();
+  io.AddMousePosEvent(2 * 16, 2 * 16);
+  draw();
+  io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+  draw();
+  io.AddMousePosEvent(24 * 16, 20 * 16);
+  io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+  const auto box    = bounds();
+  auto *font        = io.Fonts->Fonts.back();
+  const float width = font->CalcTextSizeA(21, 1000, 0, "+ translatePoint()").x;
+  CHECK(box.z - box.x == std::ceil((width + 16) / 16) * 16);
+  CHECK(box.w - box.y == 9 * 16);
+  CHECK(box.z == 22 * 16);
+  CHECK(box.w == 18 * 16);
+}
+
 TEST_CASE_METHOD(DiagramFrame, "Grid dots stay at the same diagram coordinates across zoom levels") {
   // Show the same region at each scale, with the first dot at (-1, 1)
   for (float scale : { 0.25f, 1.0f, 4.0f }) {

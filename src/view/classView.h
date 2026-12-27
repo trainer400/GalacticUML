@@ -39,9 +39,16 @@ public:
    */
   void handleDrag(model::UML &p_uml, DrawContext &p_context);
 
+  /**
+   * @brief Resize from a side or corner while keeping the opposite edges fixed
+   */
+  void handleResize(model::UML &p_uml, DrawContext &p_context);
+
 private:
   std::optional<size_t> m_dragged_class;
+  std::optional<size_t> m_resized_class;
   glm::vec2 m_drag_offset{ 0.0f };
+  glm::vec2 m_resize_offset{ 0.0f };
   ImFont *m_font = nullptr; // Owned by the ImGui font atlas
 };
 
