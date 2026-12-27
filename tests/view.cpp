@@ -1,7 +1,9 @@
 #include "view/gui.h"
 
+#include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <implot.h>
 #include <vector>
 
@@ -263,6 +265,130 @@ TEST_CASE_METHOD(DiagramFrame, "Dragging overlapping classes grabs only the topm
     CHECK(controller.getUML().getClass(top)->getPos() == glm::ivec2(0, 0));
   }
   CHECK(controller.getUML().getClass(bottom)->getPos() == glm::ivec2(0, 0));
+}
+
+TEST_CASE_METHOD(DiagramFrame, "Class alignment uses five percent of each reference dimension before grid rounding") {
+  const size_t moving = controller.addClass("Moving").value();
+  const size_t below  = controller.addClass("Below").value();
+  const size_t right  = controller.addClass("Right").value();
+  REQUIRE(controller.changeClassDimensions(moving, { 8, 6 }));
+  REQUIRE(controller.changeClassPos(below, { 6, 23 }));
+  REQUIRE(controller.changeClassDimensions(below, { 20, 8 }));
+  REQUIRE(controller.changeClassPos(right, { 31, 8 }));
+  REQUIRE(controller.changeClassDimensions(right, { 10, 20 }));
+
+  ImGuiIO &io = ImGui::GetIO();
+  io.AddMousePosEvent(16, 16);
+  draw();
+  io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+  draw();
+
+  // The center of Below and the top edge of Right are each one unit away
+  io.AddMousePosEvent(14 * 16, 10 * 16);
+  const auto snapped = bounds();
+  CHECK(snapped.x == 12 * 16);
+  CHECK(snapped.y == 8 * 16);
+  CHECK_FALSE(controller.changedFromLastGet());
+
+  // Each guide reaches both outer edges and crosses the gap between classes
+  const auto &guides = ImGui::GetForegroundDrawList(ImGui::GetMainViewport())->VtxBuffer;
+  const auto reaches = [&](int p_x, int p_y) {
+    return std::ranges::any_of(
+        guides, [&](const ImDrawVert &p_vertex) { return std::abs(p_vertex.pos.x - p_x * 16) < 3 && std::abs(p_vertex.pos.y - p_y * 16) < 3; });
+  };
+  CHECK(reaches(16, 8));
+  CHECK(reaches(16, 15));
+  CHECK(reaches(16, 31));
+  CHECK(reaches(12, 8));
+  CHECK(reaches(26, 8));
+  CHECK(reaches(41, 8));
+
+  SECTION("Holding Shift bypasses both alignments without moving the mouse") {
+    io.AddKeyEvent(ImGuiMod_Shift, true);
+    const auto free = bounds();
+    CHECK(free.x == 13 * 16);
+    CHECK(free.y == 9 * 16);
+    CHECK(ImGui::GetForegroundDrawList(ImGui::GetMainViewport())->VtxBuffer.empty());
+    CHECK_FALSE(controller.changedFromLastGet());
+
+    SECTION("Dropping with Shift commits the unaligned position") {
+      io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+      draw();
+      CHECK(controller.getUML().getClass(moving)->getPos() == glm::ivec2(13, 9));
+    }
+    SECTION("Releasing Shift restores alignment and guides during the same drag") {
+      io.AddKeyEvent(ImGuiMod_Shift, false);
+      const auto restored = bounds();
+      CHECK(restored.x == snapped.x);
+      CHECK(restored.y == snapped.y);
+      CHECK_FALSE(ImGui::GetForegroundDrawList(ImGui::GetMainViewport())->VtxBuffer.empty());
+    }
+  }
+  SECTION("One pixel beyond the threshold returns to normal grid snapping") {
+    io.AddMousePosEvent(14 * 16 + 1, 10 * 16 + 1);
+    const auto outside = bounds();
+    CHECK(outside.x == 13 * 16);
+    CHECK(outside.y == 9 * 16);
+    CHECK(ImGui::GetForegroundDrawList(ImGui::GetMainViewport())->VtxBuffer.empty());
+  }
+  SECTION("Dropping commits both alignments and removes the guides") {
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    draw();
+    CHECK(controller.getUML().getClass(moving)->getPos() == glm::ivec2(12, 8));
+    CHECK(ImGui::GetForegroundDrawList(ImGui::GetMainViewport())->VtxBuffer.empty());
+  }
+}
+
+TEST_CASE_METHOD(DiagramFrame, "Center snapping rounds the class but keeps the guide on the reference center") {
+  const size_t moving    = controller.addClass("Moving").value();
+  const size_t reference = controller.addClass("Reference").value();
+  REQUIRE(controller.changeClassPos(reference, { 6, 23 }));
+  REQUIRE(controller.changeClassDimensions(reference, { 20, 8 }));
+
+  // At half zoom the moving class is automatically sized to 13 units
+  diagram.onViewUpdate({}, { 100, 75 });
+  ImGuiIO &io = ImGui::GetIO();
+  io.AddMousePosEvent(8, 8);
+  draw();
+  io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+  draw();
+  io.AddMousePosEvent(10 * 8, 6 * 8);
+  CHECK(bounds().x == 10 * 8);
+  const auto &guide = ImGui::GetForegroundDrawList(ImGui::GetMainViewport())->VtxBuffer;
+  REQUIRE_FALSE(guide.empty());
+  CHECK(std::ranges::all_of(guide, [](const ImDrawVert &p_vertex) { return std::abs(p_vertex.pos.x - 16 * 8) < 3; }));
+  io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+  draw();
+  CHECK(controller.getUML().getClass(moving)->getPos() == glm::ivec2(10, 5));
+}
+
+TEST_CASE_METHOD(DiagramFrame, "Only a drag snaps to the closest eligible class edge") {
+  const size_t moving = controller.addClass("Moving").value();
+  REQUIRE(controller.changeClassPos(moving, { 9, 1 }));
+  const size_t first  = controller.addClass("First").value();
+  const size_t second = controller.addClass("Second").value();
+  REQUIRE(controller.changeClassPos(first, { 8, 14 }));
+  REQUIRE(controller.changeClassPos(second, { 11, 24 }));
+  REQUIRE(controller.changeClassDimensions(first, { 40, 6 }));
+  REQUIRE(controller.changeClassDimensions(second, { 40, 6 }));
+
+  ImGuiIO &io = ImGui::GetIO();
+  io.AddMousePosEvent(10 * 16, 2 * 16);
+  draw();
+  io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+  draw();
+  SECTION("Clicking inside the snap range leaves the class in place") {
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    draw();
+    CHECK(controller.getUML().getClass(moving)->getPos() == glm::ivec2(9, 1));
+  }
+  SECTION("Both edges are within two units of 9.75 and the second is closer") {
+    io.AddMousePosEvent(10.75f * 16, 5 * 16);
+    CHECK(bounds().x == 11 * 16);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    draw();
+    CHECK(controller.getUML().getClass(moving)->getPos() == glm::ivec2(11, 4));
+  }
 }
 
 TEST_CASE_METHOD(DiagramFrame, "Grid dots stay at the same diagram coordinates across zoom levels") {
