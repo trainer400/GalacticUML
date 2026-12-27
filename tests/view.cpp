@@ -3,6 +3,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <implot.h>
+#include <vector>
 
 TEST_CASE("A draw context borrows an optional controller") {
   controller::Controller controller;
@@ -81,6 +82,50 @@ TEST_CASE_METHOD(DiagramFrame, "A one-unit move shifts an automatically sized cl
   CHECK(moved.y == initial.y - 16);
   CHECK(moved.z == initial.z + 16);
   CHECK(moved.w == initial.w - 16);
+}
+
+TEST_CASE_METHOD(DiagramFrame, "Class text keeps the same proportions across zoom levels") {
+  const size_t id = controller.addClass("MMMMMMMMMM").value();
+  REQUIRE(controller.addAttribute(id, "x"));
+  REQUIRE(controller.addAttribute(id, "y"));
+
+  // Collect the top left vertex of each visible glyph in the title, "- x" and "- y"
+  auto spacing = [&](float p_scale) {
+    ImGui::GetIO().DisplaySize = { 320 * p_scale, 160 * p_scale };
+    diagram.onViewUpdate({}, { 20, 10 });
+    std::vector<ImVec2> glyphs;
+    int vertices = 0;
+    for (const auto &vertex : draw().VtxBuffer) {
+      if (vertex.col == IM_COL32(19, 34, 52, 255) && vertices++ % 4 == 0) {
+        glyphs.push_back(vertex.pos);
+      }
+    }
+
+    // Measure between identical letters and between the two minus signs
+    REQUIRE(glyphs.size() == 14);
+    return ImVec2(glyphs[9].x - glyphs[0].x, glyphs[12].y - glyphs[10].y);
+  };
+
+  const auto initial = spacing(1.0f);
+  for (float scale : { 0.25f, 0.5f, 1.15f, 4.0f }) {
+    CAPTURE(scale);
+    const auto zoomed = spacing(scale);
+    CHECK(zoomed.x == Catch::Approx(initial.x * scale).margin(0.01));
+    CHECK(zoomed.y == Catch::Approx(initial.y * scale).margin(0.01));
+  }
+}
+
+TEST_CASE_METHOD(DiagramFrame, "Automatic class height includes every declaration row") {
+  const size_t id = controller.addClass("Point").value();
+  REQUIRE(controller.changeClassPos(id, { 2, 2 }));
+  REQUIRE(controller.addAttribute(id, "x"));
+  REQUIRE(controller.addAttribute(id, "y"));
+  REQUIRE(controller.addMethod(id, "move"));
+  REQUIRE(controller.addMethod(id, "reset"));
+
+  // A 28-pixel title and two compartments with 10 pixels of padding each
+  const auto box = bounds();
+  CHECK(box.w - box.y == 28 + 2 * 10 + 4 * 24);
 }
 
 TEST_CASE_METHOD(DiagramFrame, "A diagram renders each relation type between the closest class edges") {

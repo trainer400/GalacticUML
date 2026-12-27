@@ -4,6 +4,8 @@
 
 #include <utility>
 
+struct ImFont;
+
 namespace view {
 
 namespace detail {
@@ -29,6 +31,9 @@ public:
    * @brief Draw the title, attributes and methods of a class from the frame snapshot
    */
   void drawClass(const model::Class &p_class, const model::UML &p_uml);
+
+private:
+  ImFont *m_font = nullptr; // Owned by the ImGui font atlas
 };
 
 } // namespace view
