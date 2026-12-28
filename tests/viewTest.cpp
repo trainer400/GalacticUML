@@ -210,17 +210,19 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
   const Field class_arg{ "Class", "p_class" };
   const Field source{ "size_t", "p_id_src" };
   const Field relation_arg{ "Relation", "p_relation" };
-  const auto draw_context = box("DrawContext", { 5, 4 }, 52, { { "Controller*", "m_controller" } },
-                                { { "getController", {}, "std::optional<std::reference_wrapper<Controller>>" } });
-  const auto drawable     = box("<<Interface>> DrawableElement", { 19, 24 }, 24, {}, { { "draw", { context } } });
-  const auto class_view =
-      box("ClassView", { 54, 55 }, 50,
-          { { "std::optional<size_t>", "m_dragged_class" },
-            { "std::optional<size_t>", "m_resized_class" },
-            { "Vec2", "m_drag_offset" },
-            { "Vec2", "m_resize_offset" },
-            { "ImFont*", "m_font" } },
-          { { "drawClass", { class_arg, uml_arg, context } }, { "handleDrag", { uml_arg, context } }, { "handleResize", { uml_arg, context } } });
+  const auto draw_context  = box("DrawContext", { 5, 4 }, 52, { { "Controller*", "m_controller" } },
+                                 { { "getController", {}, "std::optional<std::reference_wrapper<Controller>>" } });
+  const auto drawable      = box("<<Interface>> DrawableElement", { 19, 24 }, 24, {}, { { "draw", { context } } });
+  const auto class_view    = box("ClassView", { 54, 55 }, 50,
+                                 { { "std::optional<size_t>", "m_changed_method" },
+                                   { "std::optional<size_t>", "m_modified_class" },
+                                   { "Vec2", "m_drag_offset" },
+                                   { "Vec2", "m_resize_offset" },
+                                   { "ImFont*", "m_font" } },
+                                 { { "drawClass", { class_arg, uml_arg, context } },
+                                   { "handleDrag", { uml_arg, context } },
+                                   { "handleResize", { uml_arg, context } },
+                                   { "handleMethodChange", { uml_arg, context } } });
   const auto relation_view = box("RelationView", { 54, 74 }, 50, {}, { { "drawRelation", { source, relation_arg, uml_context } } });
   const auto diagram       = box("ClassDiagramView", { 14, 62 }, 34,
                                  { { "static constexpr size_t", "DOT_SPACING = 1" },

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <glm/common.hpp>
 #include <implot.h>
+#include <misc/cpp/imgui_stdlib.h>
 #include <ranges>
 #include <stdexcept>
 #include <string>
@@ -18,6 +19,19 @@ static constexpr float ROW_HEIGHT          = 24;
 static constexpr float COMPARTMENT_PADDING = 10;
 static constexpr float FONT_SIZE           = 21;
 static constexpr float TEXT_PADDING        = 8;
+
+/**
+ * @brief Scale the class layout and its mouse targets by the same zoom factor
+ */
+static float classScale() { return ImPlot::GetPlotSize().x / ImPlot::GetPlotLimits().X.Size() / detail::PIXELS_PER_UNIT; }
+
+/**
+ * @brief Locate the first method row, allowing space for an empty attribute compartment
+ */
+static float methodsTop(const model::Class &p_class, float p_top, float p_scale) {
+  const size_t rows = std::max<size_t>(1, p_class.getAttributes().size());
+  return p_top + (TITLE_HEIGHT + COMPARTMENT_PADDING * 1.5f + ROW_HEIGHT * rows) * p_scale;
+}
 
 /**
  * @brief Fit the title and both compartments to whole grid units
@@ -279,28 +293,41 @@ static model::Class *activeClass(model::UML &p_uml, std::optional<size_t> &p_id)
   return delta.x == 0 && delta.y == 0 ? nullptr : &target->get();
 }
 
+/**
+ * @brief Pick the last class drawn under the pointer, even when it obscures another class
+ */
+static const model::Class *hoveredClass(const model::UML &p_uml) {
+  if (ImGui::IsWindowHovered()) {
+    for (const auto &[id, value] : std::views::reverse(p_uml.getClasses())) {
+      const auto [min, max] = detail::classBounds(value);
+      if (ImGui::IsMouseHoveringRect({ min.x, min.y }, { max.x, max.y })) {
+        return &value;
+      }
+    }
+  }
+  return nullptr;
+}
+
 void ClassView::handleDrag(model::UML &p_uml, DrawContext &p_context) {
-  if (m_resized_class || (!m_dragged_class && (!ImGui::IsMouseClicked(ImGuiMouseButton_Left) || !ImGui::IsWindowHovered()))) {
+  if (m_changed_method || (m_modified_class && m_resize_offset != glm::vec2(0))) {
     return;
   }
 
   // Keep the grab point in diagram units across pan and zoom
   const ImPlotPoint mouse = ImPlot::GetPlotMousePos();
   const glm::vec2 cursor(mouse.x, mouse.y);
-  if (!m_dragged_class) {
-    // The last class drawn is on top when rectangles overlap
-    for (const auto &[id, value] : std::views::reverse(p_uml.getClasses())) {
-      const auto [min, max] = detail::classBounds(value);
-      if (ImGui::IsMouseHoveringRect({ min.x, min.y }, { max.x, max.y })) {
-        m_dragged_class = id;
-        m_drag_offset   = cursor - glm::vec2(value.getPos());
-        break;
+  if (!m_modified_class) {
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+      if (const auto *value = hoveredClass(p_uml)) {
+        m_modified_class = value->getID();
+        m_resize_offset  = glm::vec2(0);
+        m_drag_offset    = cursor - glm::vec2(value->getPos());
       }
     }
     return;
   }
 
-  auto *target = activeClass(p_uml, m_dragged_class);
+  auto *target = activeClass(p_uml, m_modified_class);
   if (!target) {
     return;
   }
@@ -329,13 +356,13 @@ static void resizeCursor(glm::vec2 p_offset) {
 }
 
 void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
-  if (m_dragged_class) {
+  if (m_changed_method || (m_modified_class && m_resize_offset == glm::vec2(0))) {
     return;
   }
 
   const ImPlotPoint mouse = ImPlot::GetPlotMousePos();
   const glm::vec2 cursor(mouse.x, mouse.y);
-  if (!m_resized_class) {
+  if (!m_modified_class) {
     if (!ImGui::IsWindowHovered() || !ImGui::IsMousePosValid()) {
       return;
     }
@@ -360,8 +387,8 @@ void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
       if (offset != glm::vec2(0)) {
         resizeCursor(offset);
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-          m_resized_class = id;
-          m_resize_offset = offset;
+          m_modified_class = id;
+          m_resize_offset  = offset;
         }
       }
       return;
@@ -370,7 +397,7 @@ void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
   }
 
   resizeCursor(m_resize_offset);
-  auto *target = activeClass(p_uml, m_resized_class);
+  auto *target = activeClass(p_uml, m_modified_class);
   if (!target) {
     return;
   }
@@ -416,6 +443,136 @@ void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
   target->setDimensions(dimensions);
 }
 
+/**
+ * @brief Apply each field through the controller while ImGui keeps the active text buffer
+ */
+static void editMethod(controller::Controller &p_controller, size_t p_id, size_t p_index, const model::Method &p_method) {
+  // Leave the same space for both labels to align the text boxes
+  const float labels = ImGui::CalcTextSize("Return Type").x + ImGui::GetStyle().ItemInnerSpacing.x;
+  std::string name   = p_method.getName();
+  std::string type   = p_method.getReturnType();
+  bool is_static     = p_method.isStatic();
+  ImGui::SetNextItemWidth(-labels);
+  if (ImGui::InputText("Name", &name) && !p_controller.changeMethodName(p_id, p_index, name)) {
+    ImGui::CloseCurrentPopup();
+  }
+  ImGui::SetNextItemWidth(-labels);
+  if (ImGui::InputText("Return Type", &type) && !p_controller.changeMethodReturnType(p_id, p_index, type)) {
+    ImGui::CloseCurrentPopup();
+  }
+
+  ImGui::Separator();
+  if (ImGui::Checkbox("Static method", &is_static) && !p_controller.setMethodStatic(p_id, p_index, is_static)) {
+    ImGui::CloseCurrentPopup();
+  }
+  ImGui::Separator();
+  ImGui::TextUnformatted("Parameters");
+
+  // Share the remaining width between the two editable text columns
+  if (!ImGui::BeginTable("##parameters", 3, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg)) {
+    return;
+  }
+  ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch);
+  ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthStretch);
+  ImGui::TableSetupColumn("Const", ImGuiTableColumnFlags_WidthFixed);
+  ImGui::TableHeadersRow();
+
+  const auto &parameters = p_method.getParamList();
+  for (size_t i = 0; i < parameters.size(); ++i) {
+    // Keep widget IDs stable when a parameter is renamed
+    ImGui::PushID(static_cast<int>(i));
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn();
+    std::string param_name = parameters[i].getName();
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (ImGui::InputText("##name", &param_name) && !p_controller.changeParameterName(p_id, p_index, i, param_name)) {
+      ImGui::TextUnformatted("Name already in use");
+    }
+
+    ImGui::TableNextColumn();
+    std::string param_type = parameters[i].getType();
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (ImGui::InputText("##type", &param_type) && !p_controller.changeParameterType(p_id, p_index, i, param_type)) {
+      ImGui::CloseCurrentPopup();
+    }
+
+    ImGui::TableNextColumn();
+    bool is_const = parameters[i].isConst();
+    if (ImGui::Checkbox("##const", &is_const) && !p_controller.setParameterConst(p_id, p_index, i, is_const)) {
+      ImGui::CloseCurrentPopup();
+    }
+    ImGui::PopID();
+  }
+  ImGui::EndTable();
+}
+
+/**
+ * @brief Place the popup on the roomier side of the row and scroll long parameter lists
+ */
+static void positionMethodEditor(const model::Class &p_class, size_t p_index) {
+  const auto &viewport = *ImGui::GetWindowViewport();
+  const auto origin    = detail::classBounds(p_class).first;
+  const float scale    = classScale();
+  const float top      = methodsTop(p_class, origin.y, scale) + p_index * ROW_HEIGHT * scale;
+  const float bottom   = top + ROW_HEIGHT * scale;
+  const float above    = std::clamp(top - viewport.WorkPos.y, 0.0f, viewport.WorkSize.y);
+  const float below    = std::clamp(viewport.WorkPos.y + viewport.WorkSize.y - bottom, 0.0f, viewport.WorkSize.y);
+
+  const float width = std::min(32 * ImGui::GetFontSize(), viewport.WorkSize.x);
+  const float x     = std::clamp(origin.x, viewport.WorkPos.x, viewport.WorkPos.x + viewport.WorkSize.x - width);
+  const float y     = viewport.WorkPos.y + (above > below ? above : viewport.WorkSize.y - below);
+  ImGui::SetNextWindowPos({ x, y }, ImGuiCond_Always, { 0, above > below ? 1.0f : 0.0f });
+  ImGui::SetNextWindowSizeConstraints({ width, 0 }, { width, std::max(above, below) });
+}
+
+void ClassView::handleMethodChange(model::UML &p_uml, DrawContext &p_context) {
+  constexpr auto popup = "##method";
+  if (!m_changed_method) {
+    if (m_modified_class || !ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+      return;
+    }
+    const auto *value = hoveredClass(p_uml);
+    if (!value) {
+      return;
+    }
+
+    // Exclude the padding on either side of the method rows
+    const float scale = classScale();
+    const float top   = methodsTop(*value, detail::classBounds(*value).first.y, scale);
+    const float row   = (ImGui::GetMousePos().y - top) / (ROW_HEIGHT * scale);
+    if (row < 0 || row >= value->getMethods().size()) {
+      return;
+    }
+    m_modified_class = value->getID();
+    m_changed_method = static_cast<size_t>(row);
+    ImGui::OpenPopup(popup);
+  }
+
+  const auto target     = p_uml.getClass(*m_modified_class);
+  const auto controller = p_context.getController();
+  if (target) {
+    positionMethodEditor(target->get(), *m_changed_method);
+  }
+
+  // Restore padding inside the editor even when the canvas fills its window
+  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 10, 10 });
+  if (ImGui::BeginPopup(popup)) {
+    if (target && controller && *m_changed_method < target->get().getMethods().size()) {
+      editMethod(controller->get(), *m_modified_class, *m_changed_method, target->get().getMethods()[*m_changed_method]);
+    } else {
+      ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+  }
+  ImGui::PopStyleVar();
+
+  // Release the class on dismissal or if the selected method disappeared
+  if (!ImGui::IsPopupOpen(popup)) {
+    m_changed_method.reset();
+    m_modified_class.reset();
+  }
+}
+
 void ClassView::drawClass(model::Class p_class, model::UML &, DrawContext &) {
   const auto [min, max] = detail::classBounds(p_class);
   const ImVec2 top_left(min.x, min.y);
@@ -429,11 +586,12 @@ void ClassView::drawClass(model::Class p_class, model::UML &, DrawContext &) {
   }
 
   // Keep the text and compartments aligned with the zoomed rectangle
-  const float scale          = ImPlot::GetPlotSize().x / ImPlot::GetPlotLimits().X.Size() / detail::PIXELS_PER_UNIT;
+  const float scale          = classScale();
   const float size           = FONT_SIZE * scale;
   const float row            = ROW_HEIGHT * scale;
   const float title_end      = min.y + TITLE_HEIGHT * scale;
-  const float attributes_end = title_end + COMPARTMENT_PADDING * scale + row * std::max<size_t>(1, p_class.getAttributes().size());
+  const float methods_top    = methodsTop(p_class, min.y, scale);
+  const float attributes_end = methods_top - COMPARTMENT_PADDING * scale / 2;
   constexpr ImU32 ink        = IM_COL32(19, 34, 52, 255);
   constexpr ImU32 line       = IM_COL32(91, 131, 157, 255);
 
@@ -464,7 +622,12 @@ void ClassView::drawClass(model::Class p_class, model::UML &, DrawContext &) {
     cursor += row;
   }
 
-  cursor = attributes_end + 7 * scale;
+  // Highlight just the selected overload behind its declaration
+  if (m_changed_method && m_modified_class == p_class.getID()) {
+    const float top = methods_top + *m_changed_method * row;
+    draw->AddRectFilled({ min.x, top }, { max.x, top + row }, IM_COL32(255, 218, 147, 255));
+  }
+  cursor = methods_top + 2 * scale;
   for (const auto &method : p_class.getMethods()) {
     draw->AddText(m_font, size, { left, cursor }, ink, signature(method).c_str());
     cursor += row;

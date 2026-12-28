@@ -56,6 +56,18 @@ struct DiagramFrame {
   }
 
   /**
+   * @brief Move the mouse and submit both frames of a left click
+   */
+  void click(ImVec2 p_position) {
+    auto &io = ImGui::GetIO();
+    io.AddMousePosEvent(p_position.x, p_position.y);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    draw();
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    draw();
+  }
+
+  /**
    * @brief Get the clip rectangle of a single class in the left half of the viewport
    */
   ImVec4 bounds() {
@@ -128,6 +140,134 @@ TEST_CASE_METHOD(DiagramFrame, "Automatic class height includes every declaratio
   // A 28-pixel title and two compartments with 10 pixels of padding each
   const auto box = bounds();
   CHECK(box.w - box.y == 28 + 2 * 10 + 4 * 24);
+}
+
+TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits only that method") {
+  const size_t id = controller.addClass("Point").value();
+  REQUIRE(controller.addMethod(id, "move"));
+  REQUIRE(controller.addMethod(id, "move"));
+  REQUIRE(controller.addParameter(id, 1, "x"));
+  draw();
+
+  // The second row occupies pixels 91 to 115 at the default zoom
+  const auto highlighted = [&]() {
+    int vertices = 0;
+    for (const auto &vertex : draw().VtxBuffer) {
+      if (vertex.col == IM_COL32(255, 218, 147, 255)) {
+        CHECK((vertex.pos.y == 91 || vertex.pos.y == 115));
+        ++vertices;
+      }
+    }
+    return vertices == 4;
+  };
+  click({ 60, 103 });
+  CHECK_FALSE(highlighted());
+  click({ 60, 103 });
+  REQUIRE(highlighted());
+  REQUIRE_FALSE(controller.changedFromLastGet());
+
+  SECTION("Each field updates the controller") {
+    // Locate the six input frames without depending on the popup position or font size
+    std::vector<ImVec2> fields;
+    const auto &vertices = ImGui::GetDrawData()->CmdLists.back()->VtxBuffer;
+    for (int i = 0; i + 3 < vertices.Size; ++i) {
+      if (vertices[i].col == ImGui::GetColorU32(ImGuiCol_FrameBg)) {
+        fields.emplace_back(vertices[i].pos.x + 5, vertices[i].pos.y + 5);
+        i += 3;
+      }
+    }
+    REQUIRE(fields.size() == 6);
+    auto replace = [&](ImVec2 p_field, const char *p_text) {
+      click(p_field);
+      auto &io = ImGui::GetIO();
+      io.AddKeyEvent(ImGuiMod_Ctrl, true);
+      io.AddKeyEvent(ImGuiKey_A, true);
+      draw();
+      io.AddKeyEvent(ImGuiKey_A, false);
+      io.AddKeyEvent(ImGuiMod_Ctrl, false);
+      io.AddInputCharactersUTF8(p_text);
+      draw();
+    };
+    replace(fields[0], "translate");
+    replace(fields[1], "Point");
+    click(fields[2]);
+    replace(fields[3], "offset");
+    replace(fields[4], "std::vector<float>");
+    click(fields[5]);
+
+    const auto value = controller.getUML().getClass(id);
+    REQUIRE(value);
+    const auto &methods = value->getMethods();
+    REQUIRE(methods.size() == 2);
+    CHECK(methods[0].getName() == "move");
+    CHECK(methods[0].getReturnType().empty());
+    CHECK_FALSE(methods[0].isStatic());
+    CHECK(methods[1].getName() == "translate");
+    CHECK(methods[1].getReturnType() == "Point");
+    CHECK(methods[1].isStatic());
+    const auto &parameters = methods[1].getParamList();
+    REQUIRE(parameters.size() == 1);
+    CHECK(parameters[0].getName() == "offset");
+    CHECK(parameters[0].getType() == "std::vector<float>");
+    CHECK(parameters[0].isConst());
+  }
+  SECTION("Removing the selected method closes the editor") {
+    REQUIRE(controller.removeMethod(id, 1));
+    CHECK_FALSE(highlighted());
+  }
+  SECTION("Dismissing the editor releases the class for dragging") {
+    click({ 750, 550 });
+    CHECK_FALSE(highlighted());
+    auto &io = ImGui::GetIO();
+    io.AddMousePosEvent(40, 20);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    draw();
+    io.AddMousePosEvent(72, 36);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    draw();
+    CHECK(controller.getUML().getClass(id)->getPos() == glm::ivec2(2, 1));
+  }
+}
+
+TEST_CASE_METHOD(DiagramFrame, "Method selection respects zoom and overlapping classes near the viewport edge") {
+  ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+  const size_t bottom = controller.addClass("Bottom").value();
+  const size_t top    = controller.addClass("Top").value();
+  for (const size_t id : { bottom, top }) {
+    REQUIRE(controller.changeClassPos(id, { 18, 11 }));
+    REQUIRE(controller.addMethod(id, "move"));
+  }
+  REQUIRE(controller.addAttribute(top, "x"));
+  REQUIRE(controller.addAttribute(top, "y"));
+  diagram.onViewUpdate({}, { 25, 18.75f });
+  draw();
+  const int initial = ImGui::GetDrawData()->CmdListsCount;
+
+  // At double zoom the second attribute covers the method of the lower class
+  click({ 650, 510 });
+  click({ 650, 510 });
+  draw();
+  CHECK(ImGui::GetDrawData()->CmdListsCount == initial);
+
+  // The upper class has one method, occupying pixels 534 to 582
+  click({ 650, 558 });
+  click({ 650, 558 });
+  draw();
+  REQUIRE(ImGui::GetDrawData()->CmdListsCount == initial + 1);
+  const auto &popup = ImGui::GetDrawData()->CmdLists.back()->VtxBuffer;
+  // Allow one pixel for the antialiased popup border
+  CHECK(
+      std::ranges::all_of(popup, [](const ImDrawVert &p_vertex) { return std::round(p_vertex.pos.y) <= 535 && std::round(p_vertex.pos.x) <= 801; }));
+
+  // Escape returns the edge to the resize handler
+  auto &io = ImGui::GetIO();
+  io.AddKeyEvent(ImGuiKey_Escape, true);
+  draw();
+  io.AddKeyEvent(ImGuiKey_Escape, false);
+  io.AddMousePosEvent(576, 500);
+  draw();
+  CHECK(ImGui::GetDrawData()->CmdListsCount == initial);
+  CHECK(ImGui::GetMouseCursor() == ImGuiMouseCursor_ResizeEW);
 }
 
 TEST_CASE_METHOD(DiagramFrame, "A diagram renders each relation type between the closest class edges") {
