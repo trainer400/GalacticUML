@@ -61,6 +61,7 @@ void ClassDiagramView::draw(DrawContext &p_context) {
     if (auto controller = p_context.getController()) {
       model::UML uml = controller->get().getUML();
       m_class_view.handleMethodChange(uml, p_context);
+      m_class_view.handleAttributeChange(uml, p_context);
       m_class_view.handleResize(uml, p_context);
       m_class_view.handleDrag(uml, p_context);
       for (const auto &[id, source] : uml.getClasses()) {

@@ -26,11 +26,14 @@ static constexpr float TEXT_PADDING        = 8;
 static float classScale() { return ImPlot::GetPlotSize().x / ImPlot::GetPlotLimits().X.Size() / detail::PIXELS_PER_UNIT; }
 
 /**
- * @brief Locate the first method row, allowing space for an empty attribute compartment
+ * @brief Locate the first row in either compartment, including the space for an empty attribute list
  */
-static float methodsTop(const model::Class &p_class, float p_top, float p_scale) {
-  const size_t rows = std::max<size_t>(1, p_class.getAttributes().size());
-  return p_top + (TITLE_HEIGHT + COMPARTMENT_PADDING * 1.5f + ROW_HEIGHT * rows) * p_scale;
+static float rowsTop(const model::Class &p_class, float p_top, float p_scale, bool p_methods) {
+  float offset = TITLE_HEIGHT + COMPARTMENT_PADDING / 2;
+  if (p_methods) {
+    offset += COMPARTMENT_PADDING + ROW_HEIGHT * std::max<size_t>(1, p_class.getAttributes().size());
+  }
+  return p_top + offset * p_scale;
 }
 
 /**
@@ -309,7 +312,7 @@ static const model::Class *hoveredClass(const model::UML &p_uml) {
 }
 
 void ClassView::handleDrag(model::UML &p_uml, DrawContext &p_context) {
-  if (m_changed_method || (m_modified_class && m_resize_offset != glm::vec2(0))) {
+  if (m_changed_method || m_changed_attribute || (m_modified_class && m_resize_offset != glm::vec2(0))) {
     return;
   }
 
@@ -356,7 +359,7 @@ static void resizeCursor(glm::vec2 p_offset) {
 }
 
 void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
-  if (m_changed_method || (m_modified_class && m_resize_offset == glm::vec2(0))) {
+  if (m_changed_method || m_changed_attribute || (m_modified_class && m_resize_offset == glm::vec2(0))) {
     return;
   }
 
@@ -444,15 +447,70 @@ void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
 }
 
 /**
+ * @brief Draw the settings title in bold with a one-pixel offset in the embedded font
+ */
+static void settingsTitle(const char *p_title) {
+  ImGui::TextUnformatted(p_title);
+  const ImVec2 pos = ImGui::GetItemRectMin();
+  ImGui::GetWindowDrawList()->AddText({ pos.x + 1, pos.y }, ImGui::GetColorU32(ImGuiCol_Text), p_title);
+  ImGui::Separator();
+}
+
+/**
+ * @brief Return a new protection level only when the user selects one
+ */
+static std::optional<model::MemberProtection> protectionCombo(std::optional<model::MemberProtection> p_protection) {
+  static constexpr std::pair<model::MemberProtection, const char *> levels[] = {
+    { model::MemberProtection::PRIVATE, "Private" },
+    { model::MemberProtection::PUBLIC, "Public" },
+    { model::MemberProtection::PROTECTED, "Protected" },
+  };
+
+  const auto current = std::ranges::find_if(levels, [&](const auto &p_level) { return p_level.first == p_protection; });
+  std::optional<model::MemberProtection> selected;
+  ImGui::SetNextItemWidth(ImGui::CalcTextSize("Unspecified").x + 2 * ImGui::GetStyle().FramePadding.x + ImGui::GetFrameHeight());
+  if (ImGui::BeginCombo("Protection", current == std::end(levels) ? "Unspecified" : current->second)) {
+    for (const auto &[level, label] : levels) {
+      if (ImGui::Selectable(label, p_protection == level)) {
+        selected = level;
+      }
+    }
+    ImGui::EndCombo();
+  }
+  return selected;
+}
+
+/**
+ * @brief Edit the selected attribute while keeping duplicate names out of the model
+ */
+static void editAttribute(controller::Controller &p_controller, size_t p_id, size_t p_index, const model::Attribute &p_attribute) {
+  settingsTitle("Attribute Settings");
+
+  // Keep both fields aligned and leave a rejected name available for correction
+  const float labels = std::max(ImGui::CalcTextSize("Name").x, ImGui::CalcTextSize("Type").x) + ImGui::GetStyle().ItemInnerSpacing.x;
+  std::string name   = p_attribute.getName();
+  std::string type   = p_attribute.getType();
+  ImGui::SetNextItemWidth(-labels);
+  if (ImGui::InputText("Name", &name) && !p_controller.changeAttributeName(p_id, p_index, name)) {
+    ImGui::TextUnformatted("Name already in use");
+  }
+  ImGui::SetNextItemWidth(-labels);
+  if (ImGui::InputText("Type", &type) && !p_controller.changeAttributeType(p_id, p_index, type)) {
+    ImGui::CloseCurrentPopup();
+  }
+
+  ImGui::Separator();
+  const auto protection = protectionCombo(p_attribute.getProtection());
+  if (protection && !p_controller.changeAttributeProtection(p_id, p_index, *protection)) {
+    ImGui::CloseCurrentPopup();
+  }
+}
+
+/**
  * @brief Apply each field through the controller while ImGui keeps the active text buffer
  */
 static void editMethod(controller::Controller &p_controller, size_t p_id, size_t p_index, const model::Method &p_method) {
-  // Synthesize bold for the title with a one-pixel offset in the embedded font
-  constexpr auto title = "Method Settings";
-  ImGui::TextUnformatted(title);
-  const ImVec2 pos = ImGui::GetItemRectMin();
-  ImGui::GetWindowDrawList()->AddText({ pos.x + 1, pos.y }, ImGui::GetColorU32(ImGuiCol_Text), title);
-  ImGui::Separator();
+  settingsTitle("Method Settings");
 
   // Leave the same space for both labels to align the text boxes
   const float labels = ImGui::CalcTextSize("Return Type").x + ImGui::GetStyle().ItemInnerSpacing.x;
@@ -470,23 +528,9 @@ static void editMethod(controller::Controller &p_controller, size_t p_id, size_t
 
   ImGui::Separator();
 
-  // Keep an unspecified access level until the user chooses one
-  static constexpr std::pair<model::MemberProtection, const char *> levels[] = {
-    { model::MemberProtection::PRIVATE, "Private" },
-    { model::MemberProtection::PUBLIC, "Public" },
-    { model::MemberProtection::PROTECTED, "Protected" },
-  };
-
-  const auto protection = p_method.getProtection();
-  const auto current    = std::ranges::find_if(levels, [&](const auto &p_level) { return p_level.first == protection; });
-  ImGui::SetNextItemWidth(ImGui::CalcTextSize("Unspecified").x + 2 * ImGui::GetStyle().FramePadding.x + ImGui::GetFrameHeight());
-  if (ImGui::BeginCombo("Protection", current == std::end(levels) ? "Unspecified" : current->second)) {
-    for (const auto &[level, label] : levels) {
-      if (ImGui::Selectable(label, protection == level) && !p_controller.changeMethodProtection(p_id, p_index, level)) {
-        ImGui::CloseCurrentPopup();
-      }
-    }
-    ImGui::EndCombo();
+  const auto protection = protectionCombo(p_method.getProtection());
+  if (protection && !p_controller.changeMethodProtection(p_id, p_index, *protection)) {
+    ImGui::CloseCurrentPopup();
   }
 
   // Align the end of the checkbox label with the right edge of the popup content
@@ -566,11 +610,11 @@ static void editMethod(controller::Controller &p_controller, size_t p_id, size_t
 /**
  * @brief Place the popup on the roomier side of the row and scroll long parameter lists
  */
-static void positionMethodEditor(const model::Class &p_class, size_t p_index) {
+static void positionMemberEditor(const model::Class &p_class, size_t p_index, bool p_methods) {
   const auto &viewport = *ImGui::GetWindowViewport();
   const auto origin    = detail::classBounds(p_class).first;
   const float scale    = classScale();
-  const float top      = methodsTop(p_class, origin.y, scale) + p_index * ROW_HEIGHT * scale;
+  const float top      = rowsTop(p_class, origin.y, scale, p_methods) + p_index * ROW_HEIGHT * scale;
   const float bottom   = top + ROW_HEIGHT * scale;
   const float above    = std::clamp(top - viewport.WorkPos.y, 0.0f, viewport.WorkSize.y);
   const float below    = std::clamp(viewport.WorkPos.y + viewport.WorkSize.y - bottom, 0.0f, viewport.WorkSize.y);
@@ -582,10 +626,15 @@ static void positionMethodEditor(const model::Class &p_class, size_t p_index) {
   ImGui::SetNextWindowSizeConstraints({ width, 0 }, { width, std::max(above, below) });
 }
 
-void ClassView::handleMethodChange(model::UML &p_uml, DrawContext &p_context) {
-  constexpr auto popup = "##method";
-  if (!m_changed_method) {
-    if (m_modified_class || !ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+/**
+ * @brief Select a visible member row and keep the class reserved until its popup closes
+ */
+static void
+handleMemberChange(model::UML &p_uml, DrawContext &p_context, std::optional<size_t> &p_class_id, std::optional<size_t> &p_index, bool p_methods) {
+  const char *popup = p_methods ? "##method" : "##attribute";
+  const auto count  = [p_methods](const model::Class &p_class) { return p_methods ? p_class.getMethods().size() : p_class.getAttributes().size(); };
+  if (!p_index) {
+    if (p_class_id || !ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
       return;
     }
     const auto *value = hoveredClass(p_uml);
@@ -593,22 +642,22 @@ void ClassView::handleMethodChange(model::UML &p_uml, DrawContext &p_context) {
       return;
     }
 
-    // Exclude the padding on either side of the method rows
+    // Exclude the padding on either side of the member rows
     const float scale = classScale();
-    const float top   = methodsTop(*value, detail::classBounds(*value).first.y, scale);
+    const float top   = rowsTop(*value, detail::classBounds(*value).first.y, scale, p_methods);
     const float row   = (ImGui::GetMousePos().y - top) / (ROW_HEIGHT * scale);
-    if (row < 0 || row >= value->getMethods().size()) {
+    if (row < 0 || row >= count(*value)) {
       return;
     }
-    m_modified_class = value->getID();
-    m_changed_method = static_cast<size_t>(row);
+    p_class_id = value->getID();
+    p_index    = static_cast<size_t>(row);
     ImGui::OpenPopup(popup);
   }
 
-  const auto target     = p_uml.getClass(*m_modified_class);
+  const auto target     = p_uml.getClass(*p_class_id);
   const auto controller = p_context.getController();
   if (target) {
-    positionMethodEditor(target->get(), *m_changed_method);
+    positionMemberEditor(target->get(), *p_index, p_methods);
   }
 
   // Restore padding inside the editor even when the canvas fills its window
@@ -617,20 +666,30 @@ void ClassView::handleMethodChange(model::UML &p_uml, DrawContext &p_context) {
   const bool visible = ImGui::BeginPopup(popup);
   ImGui::PopStyleVar(); // Keep the protection menu's own corner style
   if (visible) {
-    if (target && controller && *m_changed_method < target->get().getMethods().size()) {
-      editMethod(controller->get(), *m_modified_class, *m_changed_method, target->get().getMethods()[*m_changed_method]);
-    } else {
+    if (!target || !controller || *p_index >= count(target->get())) {
       ImGui::CloseCurrentPopup();
+    } else if (p_methods) {
+      editMethod(controller->get(), *p_class_id, *p_index, target->get().getMethods()[*p_index]);
+    } else {
+      editAttribute(controller->get(), *p_class_id, *p_index, target->get().getAttributes()[*p_index]);
     }
     ImGui::EndPopup();
   }
   ImGui::PopStyleVar();
 
-  // Release the class on dismissal or if the selected method disappeared
+  // Release the class on dismissal or if the selected member disappeared
   if (!ImGui::IsPopupOpen(popup)) {
-    m_changed_method.reset();
-    m_modified_class.reset();
+    p_index.reset();
+    p_class_id.reset();
   }
+}
+
+void ClassView::handleMethodChange(model::UML &p_uml, DrawContext &p_context) {
+  handleMemberChange(p_uml, p_context, m_modified_class, m_changed_method, true);
+}
+
+void ClassView::handleAttributeChange(model::UML &p_uml, DrawContext &p_context) {
+  handleMemberChange(p_uml, p_context, m_modified_class, m_changed_attribute, false);
 }
 
 void ClassView::drawClass(model::Class p_class, model::UML &, DrawContext &) {
@@ -650,7 +709,8 @@ void ClassView::drawClass(model::Class p_class, model::UML &, DrawContext &) {
   const float size           = FONT_SIZE * scale;
   const float row            = ROW_HEIGHT * scale;
   const float title_end      = min.y + TITLE_HEIGHT * scale;
-  const float methods_top    = methodsTop(p_class, min.y, scale);
+  const float attributes_top = rowsTop(p_class, min.y, scale, false);
+  const float methods_top    = rowsTop(p_class, min.y, scale, true);
   const float attributes_end = methods_top - COMPARTMENT_PADDING * scale / 2;
   constexpr ImU32 ink        = IM_COL32(19, 34, 52, 255);
   constexpr ImU32 line       = IM_COL32(91, 131, 157, 255);
@@ -673,20 +733,21 @@ void ClassView::drawClass(model::Class p_class, model::UML &, DrawContext &) {
   const float y          = (min.y + title_end - size) / 2;
   draw->AddText(m_font, size, { x, y }, ink, name.c_str());
 
+  // Highlight only the selected declaration, behind its text
+  if (m_modified_class == p_class.getID() && (m_changed_method || m_changed_attribute)) {
+    const float top = m_changed_method ? methods_top + *m_changed_method * row : attributes_top + *m_changed_attribute * row;
+    draw->AddRectFilled({ min.x, top }, { max.x, top + row }, IM_COL32(255, 218, 147, 255));
+  }
+
   // Clip long declarations at the class boundary
   const float left = min.x + TEXT_PADDING * scale;
-  float cursor     = title_end + 7 * scale;
+  float cursor     = attributes_top + 2 * scale;
   for (const auto &attribute : p_class.getAttributes()) {
     const std::string text = visibility(attribute.getProtection()) + declaration(attribute);
     draw->AddText(m_font, size, { left, cursor }, ink, text.c_str());
     cursor += row;
   }
 
-  // Highlight just the selected overload behind its declaration
-  if (m_changed_method && m_modified_class == p_class.getID()) {
-    const float top = methods_top + *m_changed_method * row;
-    draw->AddRectFilled({ min.x, top }, { max.x, top + row }, IM_COL32(255, 218, 147, 255));
-  }
   cursor = methods_top + 2 * scale;
   for (const auto &method : p_class.getMethods()) {
     draw->AddText(m_font, size, { left, cursor }, ink, signature(method).c_str());

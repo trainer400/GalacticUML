@@ -68,6 +68,36 @@ struct DiagramFrame {
   }
 
   /**
+   * @brief Locate the controls without depending on the popup position or font size
+   */
+  std::vector<ImVec2> controls(ImGuiCol p_color) {
+    std::vector<ImVec2> fields;
+    const auto &vertices = ImGui::GetDrawData()->CmdLists.back()->VtxBuffer;
+    for (int i = 0; i + 3 < vertices.Size; ++i) {
+      if (vertices[i].col == ImGui::GetColorU32(p_color)) {
+        fields.emplace_back(vertices[i].pos.x + 5, vertices[i].pos.y + 5);
+        i += 3;
+      }
+    }
+    return fields;
+  }
+
+  /**
+   * @brief Select all text in an input and type its replacement
+   */
+  void replace(ImVec2 p_field, const char *p_text) {
+    click(p_field);
+    auto &io = ImGui::GetIO();
+    io.AddKeyEvent(ImGuiMod_Ctrl, true);
+    io.AddKeyEvent(ImGuiKey_A, true);
+    draw();
+    io.AddKeyEvent(ImGuiKey_A, false);
+    io.AddKeyEvent(ImGuiMod_Ctrl, false);
+    io.AddInputCharactersUTF8(p_text);
+    draw();
+  }
+
+  /**
    * @brief Get the clip rectangle of a single class in the left half of the viewport
    */
   ImVec4 bounds() {
@@ -166,18 +196,6 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits
   REQUIRE(highlighted());
   REQUIRE_FALSE(controller.changedFromLastGet());
 
-  // Locate the controls without depending on the popup position or font size
-  const auto controls = [](ImGuiCol p_color) {
-    std::vector<ImVec2> fields;
-    const auto &vertices = ImGui::GetDrawData()->CmdLists.back()->VtxBuffer;
-    for (int i = 0; i + 3 < vertices.Size; ++i) {
-      if (vertices[i].col == ImGui::GetColorU32(p_color)) {
-        fields.emplace_back(vertices[i].pos.x + 5, vertices[i].pos.y + 5);
-        i += 3;
-      }
-    }
-    return fields;
-  };
   SECTION("Each field updates the controller") {
     const auto fields = controls(ImGuiCol_FrameBg);
     REQUIRE(fields.size() == 7);
@@ -190,17 +208,6 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits
     const float label_width = ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize("Static method").x;
     CHECK(fields[3].x + label_width == Catch::Approx(buttons[1].x).margin(1));
 
-    auto replace = [&](ImVec2 p_field, const char *p_text) {
-      click(p_field);
-      auto &io = ImGui::GetIO();
-      io.AddKeyEvent(ImGuiMod_Ctrl, true);
-      io.AddKeyEvent(ImGuiKey_A, true);
-      draw();
-      io.AddKeyEvent(ImGuiKey_A, false);
-      io.AddKeyEvent(ImGuiMod_Ctrl, false);
-      io.AddInputCharactersUTF8(p_text);
-      draw();
-    };
     replace(fields[0], "translate");
     replace(fields[1], "Point");
     click(fields[3]);
@@ -288,7 +295,70 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits
   }
 }
 
-TEST_CASE_METHOD(DiagramFrame, "Method selection respects zoom and overlapping classes near the viewport edge") {
+TEST_CASE_METHOD(DiagramFrame, "Double clicking an attribute highlights and edits only that row") {
+  const size_t id = controller.addClass("Point").value();
+  REQUIRE(controller.addAttribute(id, "x"));
+  REQUIRE(controller.addAttribute(id, "y"));
+  REQUIRE(controller.addMethod(id, "move"));
+  draw();
+  const int initial = ImGui::GetDrawData()->CmdListsCount;
+
+  // The second attribute occupies pixels 57 to 81
+  click({ 60, 69 });
+  CHECK(ImGui::GetDrawData()->CmdListsCount == initial);
+  click({ 60, 69 });
+  int highlighted = 0;
+  for (const auto &vertex : draw().VtxBuffer) {
+    if (vertex.col == IM_COL32(255, 218, 147, 255)) {
+      CHECK((vertex.pos.y == 57 || vertex.pos.y == 81));
+      ++highlighted;
+    }
+  }
+  REQUIRE(highlighted == 4);
+  REQUIRE_FALSE(controller.changedFromLastGet());
+  const auto fields = controls(ImGuiCol_FrameBg);
+  REQUIRE(fields.size() == 3);
+
+  SECTION("Name, type and protection are applied through the controller") {
+    replace(fields[0], "height");
+    replace(fields[1], "float");
+    click(fields[2]);
+    draw();
+
+    // Select Protected from the third row of the menu
+    const auto menu = controls(ImGuiCol_PopupBg);
+    REQUIRE_FALSE(menu.empty());
+    click({ menu.front().x + 10, menu.front().y + ImGui::GetStyle().WindowPadding.y + 2 * ImGui::GetTextLineHeightWithSpacing() });
+    const auto value = controller.getUML().getClass(id);
+    REQUIRE(value);
+    const auto &attributes = value->getAttributes();
+    REQUIRE(attributes.size() == 2);
+    CHECK(attributes[0].getName() == "x");
+    CHECK(attributes[0].getType().empty());
+    CHECK(attributes[0].getProtection() == model::MemberProtection::PRIVATE);
+    CHECK(attributes[1].getName() == "height");
+    CHECK(attributes[1].getType() == "float");
+    CHECK(attributes[1].getProtection() == model::MemberProtection::PROTECTED);
+    CHECK(value->getMethods()[0].getName() == "move");
+    CHECK(value->getPos() == glm::ivec2(0));
+    CHECK(value->getDimensions() == glm::ivec2(0));
+  }
+  SECTION("A duplicate name can be corrected in the same editor") {
+    replace(fields[0], "x");
+    CHECK(controller.getUML().getClass(id)->getAttributes()[1].getName() == "y");
+    ImGui::GetIO().AddInputCharactersUTF8("2");
+    draw();
+    CHECK(controller.getUML().getClass(id)->getAttributes()[1].getName() == "x2");
+  }
+  SECTION("Removing the selected attribute dismisses the editor") {
+    REQUIRE(controller.removeAttribute(id, 1));
+    draw();
+    draw();
+    CHECK(ImGui::GetDrawData()->CmdListsCount == initial);
+  }
+}
+
+TEST_CASE_METHOD(DiagramFrame, "Member selection respects zoom and overlapping classes near the viewport edge") {
   ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
   const size_t bottom = controller.addClass("Bottom").value();
   const size_t top    = controller.addClass("Top").value();
@@ -305,6 +375,10 @@ TEST_CASE_METHOD(DiagramFrame, "Method selection respects zoom and overlapping c
   // At double zoom the second attribute covers the method of the lower class
   click({ 650, 510 });
   click({ 650, 510 });
+  draw();
+  REQUIRE(ImGui::GetDrawData()->CmdListsCount == initial + 1);
+  CHECK(controls(ImGuiCol_FrameBg).size() == 3);
+  click({ 30, 30 });
   draw();
   CHECK(ImGui::GetDrawData()->CmdListsCount == initial);
 

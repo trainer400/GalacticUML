@@ -49,8 +49,14 @@ public:
    */
   void handleMethodChange(model::UML &p_uml, DrawContext &p_context);
 
+  /**
+   * @brief Open the editor on a double click and apply changes to the selected attribute
+   */
+  void handleAttributeChange(model::UML &p_uml, DrawContext &p_context);
+
 private:
   std::optional<size_t> m_changed_method;
+  std::optional<size_t> m_changed_attribute;
   std::optional<size_t> m_modified_class;
   glm::vec2 m_drag_offset{ 0.0f };
   glm::vec2 m_resize_offset{ 0.0f }; // Zero during a drag
