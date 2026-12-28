@@ -469,7 +469,32 @@ static void editMethod(controller::Controller &p_controller, size_t p_id, size_t
   }
 
   ImGui::Separator();
-  if (ImGui::Checkbox("Static method", &is_static) && !p_controller.setMethodStatic(p_id, p_index, is_static)) {
+
+  // Keep an unspecified access level until the user chooses one
+  static constexpr std::pair<model::MemberProtection, const char *> levels[] = {
+    { model::MemberProtection::PRIVATE, "Private" },
+    { model::MemberProtection::PUBLIC, "Public" },
+    { model::MemberProtection::PROTECTED, "Protected" },
+  };
+
+  const auto protection = p_method.getProtection();
+  const auto current    = std::ranges::find_if(levels, [&](const auto &p_level) { return p_level.first == protection; });
+  ImGui::SetNextItemWidth(ImGui::CalcTextSize("Unspecified").x + 2 * ImGui::GetStyle().FramePadding.x + ImGui::GetFrameHeight());
+  if (ImGui::BeginCombo("Protection", current == std::end(levels) ? "Unspecified" : current->second)) {
+    for (const auto &[level, label] : levels) {
+      if (ImGui::Selectable(label, protection == level) && !p_controller.changeMethodProtection(p_id, p_index, level)) {
+        ImGui::CloseCurrentPopup();
+      }
+    }
+    ImGui::EndCombo();
+  }
+
+  // Align the end of the checkbox label with the right edge of the popup content
+  constexpr auto static_label = "Static method";
+  const float checkbox_width  = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(static_label).x;
+  ImGui::SameLine();
+  ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, ImGui::GetContentRegionAvail().x - checkbox_width));
+  if (ImGui::Checkbox(static_label, &is_static) && !p_controller.setMethodStatic(p_id, p_index, is_static)) {
     ImGui::CloseCurrentPopup();
   }
   ImGui::Separator();

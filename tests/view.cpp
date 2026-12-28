@@ -180,7 +180,16 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits
   };
   SECTION("Each field updates the controller") {
     const auto fields = controls(ImGuiCol_FrameBg);
-    REQUIRE(fields.size() == 6);
+    REQUIRE(fields.size() == 7);
+    CHECK(fields[2].x < fields[3].x);
+    CHECK(fields[2].y == fields[3].y);
+
+    // The checkbox label ends at the same right edge as the square add button
+    const auto buttons = controls(ImGuiCol_Button);
+    REQUIRE(buttons.size() == 3);
+    const float label_width = ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize("Static method").x;
+    CHECK(fields[3].x + label_width == Catch::Approx(buttons[1].x).margin(1));
+
     auto replace = [&](ImVec2 p_field, const char *p_text) {
       click(p_field);
       auto &io = ImGui::GetIO();
@@ -194,10 +203,10 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits
     };
     replace(fields[0], "translate");
     replace(fields[1], "Point");
-    click(fields[2]);
-    replace(fields[3], "offset");
-    replace(fields[4], "std::vector<float>");
-    click(fields[5]);
+    click(fields[3]);
+    replace(fields[4], "offset");
+    replace(fields[5], "std::vector<float>");
+    click(fields[6]);
 
     const auto value = controller.getUML().getClass(id);
     REQUIRE(value);
@@ -215,11 +224,30 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits
     CHECK(parameters[0].getType() == "std::vector<float>");
     CHECK(parameters[0].isConst());
   }
+  SECTION("Protection stays unspecified until a level is selected") {
+    const auto fields = controls(ImGuiCol_FrameBg);
+    REQUIRE(fields.size() == 7);
+    click(fields[2]);
+    draw();
+    CHECK_FALSE(controller.getUML().getClass(id)->getMethods()[1].getProtection());
+
+    // Click the second entry in the open protection menu
+    const auto menu = controls(ImGuiCol_PopupBg);
+    REQUIRE_FALSE(menu.empty());
+    click({ menu.front().x + 10, menu.front().y + ImGui::GetStyle().WindowPadding.y + ImGui::GetTextLineHeightWithSpacing() });
+    const auto value = controller.getUML().getClass(id);
+    REQUIRE(value);
+    CHECK_FALSE(value->getMethods()[0].getProtection());
+    CHECK(value->getMethods()[1].getProtection() == model::MemberProtection::PUBLIC);
+    CHECK_FALSE(value->getMethods()[1].isStatic());
+    CHECK(highlighted());
+  }
   SECTION("The add button appends unique parameters and each minus removes its own row") {
+    // The combo arrow precedes the add and remove buttons
     auto buttons = controls(ImGuiCol_Button);
-    REQUIRE(buttons.size() == 2);
-    click(buttons[0]);
-    click(buttons[0]);
+    REQUIRE(buttons.size() == 3);
+    click(buttons[1]);
+    click(buttons[1]);
     const auto added = controller.getUML().getClass(id)->getMethods()[1].getParamList();
     REQUIRE(added.size() == 3);
     CHECK(added[0].getName() == "x");
@@ -231,8 +259,8 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits
     draw();
     draw();
     buttons = controls(ImGuiCol_Button);
-    REQUIRE(buttons.size() == 4);
-    click(buttons[2]);
+    REQUIRE(buttons.size() == 5);
+    click(buttons[3]);
     const auto value = controller.getUML().getClass(id);
     REQUIRE(value);
     CHECK(value->getMethods()[0].getParamList().empty());
