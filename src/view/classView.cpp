@@ -447,6 +447,13 @@ void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
  * @brief Apply each field through the controller while ImGui keeps the active text buffer
  */
 static void editMethod(controller::Controller &p_controller, size_t p_id, size_t p_index, const model::Method &p_method) {
+  // Synthesize bold for the title with a one-pixel offset in the embedded font
+  constexpr auto title = "Method Settings";
+  ImGui::TextUnformatted(title);
+  const ImVec2 pos = ImGui::GetItemRectMin();
+  ImGui::GetWindowDrawList()->AddText({ pos.x + 1, pos.y }, ImGui::GetColorU32(ImGuiCol_Text), title);
+  ImGui::Separator();
+
   // Leave the same space for both labels to align the text boxes
   const float labels = ImGui::CalcTextSize("Return Type").x + ImGui::GetStyle().ItemInnerSpacing.x;
   std::string name   = p_method.getName();
