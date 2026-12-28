@@ -166,16 +166,20 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits
   REQUIRE(highlighted());
   REQUIRE_FALSE(controller.changedFromLastGet());
 
-  SECTION("Each field updates the controller") {
-    // Locate the six input frames without depending on the popup position or font size
+  // Locate the controls without depending on the popup position or font size
+  const auto controls = [](ImGuiCol p_color) {
     std::vector<ImVec2> fields;
     const auto &vertices = ImGui::GetDrawData()->CmdLists.back()->VtxBuffer;
     for (int i = 0; i + 3 < vertices.Size; ++i) {
-      if (vertices[i].col == ImGui::GetColorU32(ImGuiCol_FrameBg)) {
+      if (vertices[i].col == ImGui::GetColorU32(p_color)) {
         fields.emplace_back(vertices[i].pos.x + 5, vertices[i].pos.y + 5);
         i += 3;
       }
     }
+    return fields;
+  };
+  SECTION("Each field updates the controller") {
+    const auto fields = controls(ImGuiCol_FrameBg);
     REQUIRE(fields.size() == 6);
     auto replace = [&](ImVec2 p_field, const char *p_text) {
       click(p_field);
@@ -210,6 +214,33 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits
     CHECK(parameters[0].getName() == "offset");
     CHECK(parameters[0].getType() == "std::vector<float>");
     CHECK(parameters[0].isConst());
+  }
+  SECTION("The add button appends unique parameters and each minus removes its own row") {
+    auto buttons = controls(ImGuiCol_Button);
+    REQUIRE(buttons.size() == 2);
+    click(buttons[0]);
+    click(buttons[0]);
+    const auto added = controller.getUML().getClass(id)->getMethods()[1].getParamList();
+    REQUIRE(added.size() == 3);
+    CHECK(added[0].getName() == "x");
+    CHECK(added[1].getName() == "param");
+    CHECK(added[2].getName() == "param2");
+
+    // Let the popup grow to fit the new rows and clear the button hover
+    ImGui::GetIO().AddMousePosEvent(60, 103);
+    draw();
+    draw();
+    buttons = controls(ImGuiCol_Button);
+    REQUIRE(buttons.size() == 4);
+    click(buttons[2]);
+    const auto value = controller.getUML().getClass(id);
+    REQUIRE(value);
+    CHECK(value->getMethods()[0].getParamList().empty());
+    const auto &remaining = value->getMethods()[1].getParamList();
+    REQUIRE(remaining.size() == 2);
+    CHECK(remaining[0].getName() == "x");
+    CHECK(remaining[1].getName() == "param2");
+    CHECK(highlighted());
   }
   SECTION("Removing the selected method closes the editor") {
     REQUIRE(controller.removeMethod(id, 1));

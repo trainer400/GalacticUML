@@ -466,18 +466,36 @@ static void editMethod(controller::Controller &p_controller, size_t p_id, size_t
     ImGui::CloseCurrentPopup();
   }
   ImGui::Separator();
+
+  // Align the add button with the right edge of the parameter table
+  const auto &parameters = p_method.getParamList();
+  const float button     = ImGui::GetFrameHeight();
+  ImGui::AlignTextToFramePadding();
   ImGui::TextUnformatted("Parameters");
+  ImGui::SameLine();
+  ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - button);
+  if (ImGui::Button("+", { button, button })) {
+    // Choose the first unused name, including gaps left by deleted rows
+    std::string param_name = "param";
+    for (size_t suffix = 2; std::ranges::find(parameters, param_name, &model::Parameter::getName) != parameters.end(); ++suffix) {
+      param_name = "param" + std::to_string(suffix);
+    }
+    if (!p_controller.addParameter(p_id, p_index, param_name)) {
+      ImGui::CloseCurrentPopup();
+    }
+  }
+  ImGui::SetItemTooltip("Add parameter");
 
   // Share the remaining width between the two editable text columns
-  if (!ImGui::BeginTable("##parameters", 3, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg)) {
+  if (!ImGui::BeginTable("##parameters", 4, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg)) {
     return;
   }
   ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch);
   ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthStretch);
   ImGui::TableSetupColumn("Const", ImGuiTableColumnFlags_WidthFixed);
+  ImGui::TableSetupColumn("##remove", ImGuiTableColumnFlags_WidthFixed, button);
   ImGui::TableHeadersRow();
 
-  const auto &parameters = p_method.getParamList();
   for (size_t i = 0; i < parameters.size(); ++i) {
     // Keep widget IDs stable when a parameter is renamed
     ImGui::PushID(static_cast<int>(i));
@@ -501,6 +519,13 @@ static void editMethod(controller::Controller &p_controller, size_t p_id, size_t
     if (ImGui::Checkbox("##const", &is_const) && !p_controller.setParameterConst(p_id, p_index, i, is_const)) {
       ImGui::CloseCurrentPopup();
     }
+
+    // The frame snapshot keeps the row indices stable until the next draw
+    ImGui::TableNextColumn();
+    if (ImGui::Button("-", { button, button }) && !p_controller.removeParameter(p_id, p_index, i)) {
+      ImGui::CloseCurrentPopup();
+    }
+    ImGui::SetItemTooltip("Remove parameter");
     ImGui::PopID();
   }
   ImGui::EndTable();
