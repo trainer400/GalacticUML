@@ -613,7 +613,10 @@ void ClassView::handleMethodChange(model::UML &p_uml, DrawContext &p_context) {
 
   // Restore padding inside the editor even when the canvas fills its window
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 10, 10 });
-  if (ImGui::BeginPopup(popup)) {
+  ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 5.0f);
+  const bool visible = ImGui::BeginPopup(popup);
+  ImGui::PopStyleVar(); // Keep the protection menu's own corner style
+  if (visible) {
     if (target && controller && *m_changed_method < target->get().getMethods().size()) {
       editMethod(controller->get(), *m_modified_class, *m_changed_method, target->get().getMethods()[*m_changed_method]);
     } else {

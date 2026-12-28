@@ -1,0 +1,5 @@
+- Add support for sequence diagrams
+- Add support for math expressions for methods
+- Add support for graphical sketches (for gui development): the user sketches a feature graphically to append to a view class
+- Add support for save/load
+- Add menu and icons for functionalities
