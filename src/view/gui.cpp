@@ -27,7 +27,7 @@ static void loadFonts() {
   const auto load = [&](const char *p_name, const unsigned char *p_data, int p_size) {
     ImFontConfig config;
     std::snprintf(config.Name, sizeof(config.Name), "%s", p_name);
-    auto *font = io.Fonts->AddFontFromMemoryCompressedTTF(p_data, p_size, 13, &config);
+    auto *font = io.Fonts->AddFontFromMemoryCompressedTTF(p_data, p_size, 16, &config);
     if (!font) {
       throw std::runtime_error(std::string("Could not load embedded font ") + p_name);
     }

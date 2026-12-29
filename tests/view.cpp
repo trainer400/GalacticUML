@@ -145,8 +145,9 @@ TEST_CASE_METHOD(DiagramFrame, "Class titles and declarations use the embedded b
     }
   }
   REQUIRE(positions.size() == 6);
-  CHECK(positions[1] - positions[0] == Catch::Approx(bold->CalcTextSizeA(21, 1000, 0, "M").x).margin(0.01));
-  CHECK(positions[3] - positions[2] == Catch::Approx(io.FontDefault->CalcTextSizeA(21, 1000, 0, "M").x).margin(0.01));
+  CHECK(ImGui::GetStyle().FontSizeBase == 16);
+  CHECK(positions[1] - positions[0] == Catch::Approx(bold->CalcTextSizeA(30, 1000, 0, "M").x).margin(0.01));
+  CHECK(positions[3] - positions[2] == Catch::Approx(io.FontDefault->CalcTextSizeA(24, 1000, 0, "M").x).margin(0.01));
 }
 
 TEST_CASE_METHOD(DiagramFrame, "A one-unit move shifts an automatically sized class by one grid interval") {
@@ -205,9 +206,9 @@ TEST_CASE_METHOD(DiagramFrame, "Automatic class height includes every declaratio
   REQUIRE(controller.addMethod(id, "move"));
   REQUIRE(controller.addMethod(id, "reset"));
 
-  // A 28-pixel title and two compartments with 10 pixels of padding each
+  // A 32-pixel title and two compartments with 8 pixels of padding each
   const auto box = bounds();
-  CHECK(box.w - box.y == 28 + 2 * 10 + 4 * 24);
+  CHECK(box.w - box.y == 32 + 2 * 8 + 4 * 24);
 }
 
 TEST_CASE_METHOD(DiagramFrame, "The title stays centered when entering, typing and committing a rename") {
@@ -252,7 +253,7 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking the topmost class title edits a 
   auto &io = ImGui::GetIO();
   draw();
 
-  // At double zoom the title runs from y = 64 to y = 120
+  // At double zoom the title runs from y = 64 to y = 128
   click({ 140, 103 });
   click({ 140, 103 });
   io.AddInputCharactersUTF8("Vertex");
@@ -326,12 +327,12 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits
   REQUIRE(controller.addParameter(id, 1, "x"));
   draw();
 
-  // The second row occupies pixels 91 to 115 at the default zoom
+  // The second row occupies pixels 92 to 116 at the default zoom
   const auto highlighted = [&]() {
     int vertices = 0;
     for (const auto &vertex : draw().VtxBuffer) {
       if (vertex.col == IM_COL32(255, 218, 147, 255)) {
-        CHECK((vertex.pos.y == 91 || vertex.pos.y == 115));
+        CHECK((vertex.pos.y == 92 || vertex.pos.y == 116));
         ++vertices;
       }
     }
@@ -461,14 +462,14 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an attribute highlights and edit
   draw();
   const int initial = ImGui::GetDrawData()->CmdListsCount;
 
-  // The second attribute occupies pixels 57 to 81
+  // The second attribute occupies pixels 60 to 84
   click({ 60, 69 });
   CHECK(ImGui::GetDrawData()->CmdListsCount == initial);
   click({ 60, 69 });
   int highlighted = 0;
   for (const auto &vertex : draw().VtxBuffer) {
     if (vertex.col == IM_COL32(255, 218, 147, 255)) {
-      CHECK((vertex.pos.y == 57 || vertex.pos.y == 81));
+      CHECK((vertex.pos.y == 60 || vertex.pos.y == 84));
       ++highlighted;
     }
   }
@@ -540,15 +541,16 @@ TEST_CASE_METHOD(DiagramFrame, "Member selection respects zoom and overlapping c
   draw();
   CHECK(ImGui::GetDrawData()->CmdListsCount == initial);
 
-  // The upper class has one method, occupying pixels 534 to 582
+  // The upper class has one method, occupying pixels 536 to 584
   click({ 650, 558 });
   click({ 650, 558 });
   draw();
   REQUIRE(ImGui::GetDrawData()->CmdListsCount == initial + 1);
   const auto &popup = ImGui::GetDrawData()->CmdLists.back()->VtxBuffer;
-  // Allow one pixel for the antialiased popup border
-  CHECK(
-      std::ranges::all_of(popup, [](const ImDrawVert &p_vertex) { return std::round(p_vertex.pos.y) <= 535 && std::round(p_vertex.pos.x) <= 801; }));
+  // The border extends half its thickness plus half a pixel of antialiasing beyond the popup
+  const float fringe = (ImGui::GetStyle().PopupBorderSize + 1) / 2;
+  const float right  = ImGui::GetIO().DisplaySize.x;
+  CHECK(std::ranges::all_of(popup, [&](const ImDrawVert &p_vertex) { return p_vertex.pos.y <= 536 + fringe && p_vertex.pos.x <= right + fringe; }));
 
   // Escape returns the edge to the resize handler
   auto &io = ImGui::GetIO();
@@ -1059,7 +1061,7 @@ TEST_CASE_METHOD(DiagramFrame, "Resizing past the opposite corner leaves room fo
   io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
   const auto box    = bounds();
   auto *font        = io.FontDefault;
-  const float width = font->CalcTextSizeA(21, 1000, 0, "+ translatePoint()").x;
+  const float width = font->CalcTextSizeA(24, 1000, 0, "+ translatePoint()").x;
   CHECK(box.z - box.x == std::ceil((width + 16) / 16) * 16);
   CHECK(box.w - box.y == 9 * 16);
   CHECK(box.z == 22 * 16);

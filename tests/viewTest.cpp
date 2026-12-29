@@ -42,7 +42,7 @@ static void check(bool p_success, const char *p_name) {
 static void populate(controller::Controller &p_controller, view::ClassDiagramView &p_view) {
   p_controller.changeUMLName("GalacticUML");
 
-  // Widths fit the longest title or declaration at 21 px with 8 px of padding on each side
+  // Widths fit 30 px titles and 24 px declarations with 8 px of padding on each side
   // Leave the height at zero so the view fits all declarations to the grid
   auto box = [&](const char *p_name, glm::ivec2 p_pos, int p_width, std::initializer_list<Field> p_fields, std::initializer_list<Operation> p_methods,
                  model::MemberProtection p_access = model::MemberProtection::PRIVATE) {
@@ -91,10 +91,10 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
 
   // Model and enumerations in the upper right
   const auto relation_type =
-      box("<<enumeration>> RelationType", { 62, 4 }, 22,
+      box("<<enumeration>> RelationType", { 60, 4 }, 26,
           { { "", "GENERALIZATION" }, { "", "AGGREGATION" }, { "", "COMPOSITION" }, { "", "DEPENDENCY" }, { "", "USAGE" }, { "", "REALIZATION" } },
           {}, model::MemberProtection::PUBLIC);
-  const auto access = box("<<enumeration>> MemberProtection", { 172, 23 }, 26, { { "", "PRIVATE" }, { "", "PUBLIC" }, { "", "PROTECTED" } }, {},
+  const auto access = box("<<enumeration>> MemberProtection", { 170, 23 }, 30, { { "", "PRIVATE" }, { "", "PUBLIC" }, { "", "PROTECTED" } }, {},
                           model::MemberProtection::PUBLIC);
 
   const auto variable = box("Variable", { 210, 4 }, 26, { { "std::string", "m_name" }, { "std::string", "m_type" } },
@@ -212,7 +212,7 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
   const Field relation_arg{ "Relation", "p_relation" };
   const auto draw_context  = box("DrawContext", { 5, 4 }, 52, { { "Controller*", "m_controller" } },
                                  { { "getController", {}, "std::optional<std::reference_wrapper<Controller>>" } });
-  const auto drawable      = box("<<Interface>> DrawableElement", { 19, 24 }, 24, {}, { { "draw", { context } } });
+  const auto drawable      = box("<<Interface>> DrawableElement", { 18, 24 }, 26, {}, { { "draw", { context } } });
   const auto class_view    = box("ClassView", { 54, 55 }, 50,
                                  { { "std::optional<size_t>", "m_changed_method" },
                                    { "std::optional<size_t>", "m_changed_attribute" },

@@ -13,10 +13,11 @@
 
 namespace view {
 
-static constexpr float TITLE_HEIGHT        = 28;
+static constexpr float TITLE_HEIGHT        = 32;
 static constexpr float ROW_HEIGHT          = 24;
-static constexpr float COMPARTMENT_PADDING = 10;
-static constexpr float FONT_SIZE           = 21;
+static constexpr float COMPARTMENT_PADDING = 8;
+static constexpr float TITLE_FONT_SIZE     = 30;
+static constexpr float FONT_SIZE           = 24;
 static constexpr float TEXT_PADDING        = 8;
 static constexpr float RESIZE_GRIP         = 5;
 
@@ -131,7 +132,7 @@ static std::string signature(const model::Method &p_method) {
  */
 static glm::vec2 minimumSize(const model::Class &p_class, ImFont &p_title_font) {
   const auto width = [](const std::string &p_text) { return ImGui::GetFont()->CalcTextSizeA(FONT_SIZE, FLT_MAX, 0, p_text.c_str()).x; };
-  float longest    = p_title_font.CalcTextSizeA(FONT_SIZE, FLT_MAX, 0, p_class.getName().c_str()).x;
+  float longest    = p_title_font.CalcTextSizeA(TITLE_FONT_SIZE, FLT_MAX, 0, p_class.getName().c_str()).x;
   for (const auto &attribute : p_class.getAttributes()) {
     longest = std::max(longest, width(visibility(attribute.getProtection()) + declaration(attribute)));
   }
@@ -765,6 +766,7 @@ void ClassView::drawClass(model::Class p_class, model::UML &p_uml, DrawContext &
 
   // Keep the text and compartments aligned with the zoomed rectangle
   const float scale          = classScale();
+  const float title_size     = TITLE_FONT_SIZE * scale;
   const float size           = FONT_SIZE * scale;
   const float row            = ROW_HEIGHT * scale;
   const float title_end      = min.y + TITLE_HEIGHT * scale;
@@ -788,7 +790,7 @@ void ClassView::drawClass(model::Class p_class, model::UML &p_uml, DrawContext &
   if (editing_title) {
     // Match the input frame to the title at the current zoom
     ImGui::SetCursorScreenPos(top_left);
-    ImGui::PushFont(m_font, size);
+    ImGui::PushFont(m_font, title_size);
     const float width  = max.x - min.x;
     const float height = title_end - min.y;
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, { titlePadding(width, m_changed_title->c_str()), (height - ImGui::GetFontSize()) / 2 });
@@ -824,10 +826,10 @@ void ClassView::drawClass(model::Class p_class, model::UML &p_uml, DrawContext &
   } else {
     // Center the class name in the title bar at the current zoom
     const std::string name = p_class.getName();
-    const float width      = m_font->CalcTextSizeA(size, FLT_MAX, 0, name.c_str()).x;
+    const float width      = m_font->CalcTextSizeA(title_size, FLT_MAX, 0, name.c_str()).x;
     const float x          = (min.x + max.x - width) / 2;
-    const float y          = (min.y + title_end - size) / 2;
-    draw->AddText(m_font, size, { x, y }, ink, name.c_str());
+    const float y          = (min.y + title_end - title_size) / 2;
+    draw->AddText(m_font, title_size, { x, y }, ink, name.c_str());
   }
 
   // Highlight only the selected declaration, behind its text
@@ -840,14 +842,14 @@ void ClassView::drawClass(model::Class p_class, model::UML &p_uml, DrawContext &
   // Draw declarations in the regular face and clip them at the class boundary
   auto *regular    = ImGui::GetFont();
   const float left = min.x + TEXT_PADDING * scale;
-  float cursor     = attributes_top + 2 * scale;
+  float cursor     = attributes_top + (row - size) / 2;
   for (const auto &attribute : p_class.getAttributes()) {
     const std::string text = visibility(attribute.getProtection()) + declaration(attribute);
     draw->AddText(regular, size, { left, cursor }, ink, text.c_str());
     cursor += row;
   }
 
-  cursor = methods_top + 2 * scale;
+  cursor = methods_top + (row - size) / 2;
   for (const auto &method : p_class.getMethods()) {
     draw->AddText(regular, size, { left, cursor }, ink, signature(method).c_str());
     cursor += row;
