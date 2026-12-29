@@ -676,6 +676,7 @@ handleMemberChange(model::UML &p_uml, DrawContext &p_context, std::optional<size
 
   // Restore padding inside the editor even when the canvas fills its window
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 10, 10 });
+  ImGui::SetNextWindowBgAlpha(1.0f);
   if (ImGui::BeginPopup(popup)) {
     if (!target || !controller || *p_index >= count(target->get())) {
       ImGui::CloseCurrentPopup();
