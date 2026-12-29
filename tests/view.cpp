@@ -217,6 +217,17 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits
     const float label_width = ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize("Static method").x;
     CHECK(fields[3].x + label_width == Catch::Approx(buttons[1].x).margin(1));
 
+    // Both ends of the parameter row have equal padding and the checkbox sits below the center of Const
+    const float padding     = ImGui::GetStyle().CellPadding.x;
+    const float square      = ImGui::GetFrameHeight();
+    const float const_width = std::max(square, ImGui::CalcTextSize("Const").x);
+    CHECK(fields[4].x - fields[0].x == Catch::Approx(padding).margin(1));
+    CHECK(buttons[1].x - buttons[2].x == Catch::Approx(padding).margin(1));
+    CHECK(buttons[2].x - fields[6].x == Catch::Approx((const_width + square) / 2 + 2 * padding + 1).margin(1));
+    CHECK(fields[4].y == fields[5].y);
+    CHECK(fields[5].y == fields[6].y);
+    CHECK(fields[6].y == buttons[2].y);
+
     replace(fields[0], "translate");
     replace(fields[1], "Point");
     click(fields[3]);

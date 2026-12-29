@@ -563,14 +563,26 @@ static void editMethod(controller::Controller &p_controller, size_t p_id, size_t
   ImGui::SetItemTooltip("Add parameter");
 
   // Share the remaining width between the two editable text columns
-  if (!ImGui::BeginTable("##parameters", 4, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg)) {
+  if (!ImGui::BeginTable("##parameters", 4, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX)) {
     return;
   }
   ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch);
   ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthStretch);
-  ImGui::TableSetupColumn("Const", ImGuiTableColumnFlags_WidthFixed);
+  ImGui::TableSetupColumn("Const", ImGuiTableColumnFlags_WidthFixed, std::max(button, ImGui::CalcTextSize("Const").x));
   ImGui::TableSetupColumn("##remove", ImGuiTableColumnFlags_WidthFixed, button);
-  ImGui::TableHeadersRow();
+
+  // Center headers and square controls within the same padded cells as the full-width inputs
+  const auto centerInCell = [](float p_width) {
+    const float space = ImGui::GetContentRegionAvail().x - p_width;
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, space * 0.5f));
+  };
+  ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
+  for (int column = 0; column < ImGui::TableGetColumnCount(); ++column) {
+    ImGui::TableNextColumn();
+    const char *label = ImGui::TableGetColumnName();
+    centerInCell(ImGui::CalcTextSize(label, nullptr, true).x);
+    ImGui::TableHeader(label);
+  }
 
   for (size_t i = 0; i < parameters.size(); ++i) {
     // Keep widget IDs stable when a parameter is renamed
@@ -591,6 +603,7 @@ static void editMethod(controller::Controller &p_controller, size_t p_id, size_t
     }
 
     ImGui::TableNextColumn();
+    centerInCell(button);
     bool is_const = parameters[i].isConst();
     if (ImGui::Checkbox("##const", &is_const) && !p_controller.setParameterConst(p_id, p_index, i, is_const)) {
       ImGui::CloseCurrentPopup();
@@ -598,6 +611,7 @@ static void editMethod(controller::Controller &p_controller, size_t p_id, size_t
 
     // The frame snapshot keeps the row indices stable until the next draw
     ImGui::TableNextColumn();
+    centerInCell(button);
     if (ImGui::Button("-", { button, button }) && !p_controller.removeParameter(p_id, p_index, i)) {
       ImGui::CloseCurrentPopup();
     }
