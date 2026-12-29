@@ -182,6 +182,115 @@ TEST_CASE_METHOD(DiagramFrame, "Automatic class height includes every declaratio
   CHECK(box.w - box.y == 28 + 2 * 10 + 4 * 24);
 }
 
+TEST_CASE_METHOD(DiagramFrame, "The title stays centered when entering, typing and committing a rename") {
+  const float scale = GENERATE(0.5f, 1.0f, 1.15f, 2.0f);
+  const size_t id   = controller.addClass("Box").value();
+  diagram.onViewUpdate({}, { 50 / scale, 37.5f / scale });
+
+  // Give the title glyphs the same color in both modes so the caret and selection are excluded
+  constexpr auto ink                      = IM_COL32(19, 34, 52, 255);
+  ImGui::GetStyle().Colors[ImGuiCol_Text] = ImGui::ColorConvertU32ToFloat4(ink);
+  const auto center                       = [&]() {
+    float left  = ImGui::GetIO().DisplaySize.x;
+    float right = 0;
+    for (const auto &vertex : draw().VtxBuffer) {
+      if (vertex.col == ink) {
+        left  = std::min(left, vertex.pos.x);
+        right = std::max(right, vertex.pos.x);
+      }
+    }
+    REQUIRE(left < right);
+    return (left + right) / 2;
+  };
+
+  const float original = center();
+  click({ 40 * scale, 14 * scale });
+  click({ 40 * scale, 14 * scale });
+  CHECK(center() == Catch::Approx(original).margin(1));
+
+  // Measure the very frame that replaces the selected text with a wider name
+  ImGui::GetIO().AddInputCharactersUTF8("Rectangle");
+  const float edited = center();
+  ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, true);
+  draw();
+  CHECK(center() == Catch::Approx(edited).margin(1));
+  CHECK(controller.getUML().getClass(id)->getName() == "Rectangle");
+}
+
+TEST_CASE_METHOD(DiagramFrame, "Double clicking the topmost class title edits a private draft") {
+  const size_t bottom = controller.addClass("Point").value();
+  const size_t top    = controller.addClass("Old name").value();
+  diagram.onViewUpdate({ -2, -2 }, { 25, 18.75f });
+  auto &io = ImGui::GetIO();
+  draw();
+
+  // At double zoom the title runs from y = 64 to y = 120
+  click({ 140, 103 });
+  click({ 140, 103 });
+  io.AddInputCharactersUTF8("Vertex");
+  draw();
+  CHECK_FALSE(controller.changedFromLastGet());
+  CHECK(controller.getUML().getClass(top)->getName() == "Old name");
+
+  const auto press = [&](ImGuiKey p_key) {
+    io.AddKeyEvent(p_key, true);
+    draw();
+    io.AddKeyEvent(p_key, false);
+    draw();
+  };
+  SECTION("Enter accepts the replacement") {
+    press(ImGuiKey_Enter);
+    CHECK(controller.getUML().getClass(top)->getName() == "Vertex");
+  }
+  SECTION("An outside click accepts the replacement") {
+    click({ 720, 550 });
+    CHECK(controller.getUML().getClass(top)->getName() == "Vertex");
+  }
+  SECTION("Escape discards the replacement") {
+    press(ImGuiKey_Escape);
+    click({ 720, 550 });
+    CHECK(controller.getUML().getClass(top)->getName() == "Old name");
+  }
+  SECTION("A duplicate stays editable") {
+    replace({ 140, 103 }, "Point");
+    press(ImGuiKey_Enter);
+    CHECK(std::ranges::any_of(draw().VtxBuffer, [](const ImDrawVert &p_vertex) { return p_vertex.col == IM_COL32(232, 63, 63, 255); }));
+    CHECK(controller.getUML().getClass(top)->getName() == "Old name");
+    replace({ 140, 103 }, "Vector");
+    press(ImGuiKey_Enter);
+    CHECK(controller.getUML().getClass(top)->getName() == "Vector");
+  }
+  SECTION("Dragging from the title or its edge selects text without moving or resizing the class") {
+    io.AddMousePosEvent(GENERATE(65.0f, 142.0f), 90);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    draw();
+    io.AddMousePosEvent(210, 156);
+    draw();
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    draw();
+    CHECK_FALSE(controller.changedFromLastGet());
+    press(ImGuiKey_Enter);
+    const auto value = controller.getUML().getClass(top);
+    REQUIRE(value);
+    CHECK(value->getName() == "Vertex");
+    CHECK(value->getPos() == glm::ivec2(0));
+    CHECK(value->getDimensions() == glm::ivec2(0));
+  }
+  SECTION("The draft stays active while panning") {
+    diagram.onViewUpdate({ 25, 20 }, { 25, 18.75f });
+    draw();
+    draw();
+    press(ImGuiKey_Enter);
+    CHECK(controller.getUML().getClass(top)->getName() == "Vertex");
+  }
+  SECTION("Removing the class cancels the draft") {
+    REQUIRE(controller.removeClass(top));
+    press(ImGuiKey_Enter);
+    CHECK_FALSE(controller.getUML().getClass(top));
+  }
+  CHECK(controller.getUML().getClass(bottom)->getName() == "Point");
+}
+
 TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits only that method") {
   const size_t id = controller.addClass("Point").value();
   REQUIRE(controller.addMethod(id, "move"));

@@ -4,6 +4,7 @@
 #include "model/uml.h"
 
 #include <optional>
+#include <string>
 #include <utility>
 
 struct ImFont;
@@ -54,10 +55,16 @@ public:
    */
   void handleAttributeChange(model::UML &p_uml, DrawContext &p_context);
 
+  /**
+   * @brief Start an inline rename on a double click in the class title
+   */
+  void handleTitleChange(model::UML &p_uml, DrawContext &p_context);
+
 private:
   std::optional<size_t> m_changed_method;
   std::optional<size_t> m_changed_attribute;
   std::optional<size_t> m_modified_class;
+  std::optional<std::string> m_changed_title;
   glm::vec2 m_drag_offset{ 0.0f };
   glm::vec2 m_resize_offset{ 0.0f }; // Zero during a drag
   ImFont *m_font = nullptr;          // Owned by the ImGui font atlas

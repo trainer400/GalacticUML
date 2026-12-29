@@ -302,7 +302,7 @@ static const model::Class *hoveredClass(const model::UML &p_uml) {
 }
 
 void ClassView::handleDrag(model::UML &p_uml, DrawContext &p_context) {
-  if (m_changed_method || m_changed_attribute || (m_modified_class && m_resize_offset != glm::vec2(0))) {
+  if (m_changed_title || m_changed_method || m_changed_attribute || (m_modified_class && m_resize_offset != glm::vec2(0))) {
     return;
   }
 
@@ -349,7 +349,7 @@ static void resizeCursor(glm::vec2 p_offset) {
 }
 
 void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
-  if (m_changed_method || m_changed_attribute) {
+  if (m_changed_title || m_changed_method || m_changed_attribute) {
     return;
   }
 
@@ -699,14 +699,34 @@ handleMemberChange(model::UML &p_uml, DrawContext &p_context, std::optional<size
 }
 
 void ClassView::handleMethodChange(model::UML &p_uml, DrawContext &p_context) {
-  if (!m_changed_attribute) {
+  if (!m_changed_title && !m_changed_attribute) {
     handleMemberChange(p_uml, p_context, m_modified_class, m_changed_method, true);
   }
 }
 
 void ClassView::handleAttributeChange(model::UML &p_uml, DrawContext &p_context) {
-  if (!m_changed_method) {
+  if (!m_changed_title && !m_changed_method) {
     handleMemberChange(p_uml, p_context, m_modified_class, m_changed_attribute, false);
+  }
+}
+
+void ClassView::handleTitleChange(model::UML &p_uml, DrawContext &p_context) {
+  if (m_changed_title) {
+    // The draft belongs to this class only, even if the diagram changes during editing
+    if (!p_uml.getClass(*m_modified_class) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+      m_changed_title.reset();
+    }
+    return;
+  }
+  if (m_changed_method || m_changed_attribute || !ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) || !p_context.getController()) {
+    return;
+  }
+
+  // Use the same projected title band and stacking order as the drawing pass
+  const auto *value = hoveredClass(p_uml);
+  if (value && ImGui::GetMousePos().y < detail::classBounds(*value).first.y + TITLE_HEIGHT * classScale()) {
+    m_modified_class = value->getID();
+    m_changed_title  = value->getName();
   }
 }
 
@@ -738,11 +758,22 @@ static void drawResizeHandles(ImDrawList &p_draw, glm::vec2 p_min, glm::vec2 p_m
   }
 }
 
-void ClassView::drawClass(model::Class p_class, model::UML &, DrawContext &p_context) {
+/**
+ * @brief Center the title using the input font and leave overflowing names free to scroll
+ */
+static float titlePadding(float p_width, const char *p_name) {
+  const float width = ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(), FLT_MAX, 0, p_name).x;
+  return std::max(0.0f, (p_width - width) / 2);
+}
+
+void ClassView::drawClass(model::Class p_class, model::UML &p_uml, DrawContext &p_context) {
   const auto [min, max] = detail::classBounds(p_class);
   const ImVec2 top_left(min.x, min.y);
   const ImVec2 bottom_right(max.x, max.y);
-  if (!ImGui::IsRectVisible(top_left, bottom_right)) {
+  const bool selected      = m_modified_class == p_class.getID();
+  const bool editing_title = selected && m_changed_title;
+  // Keep the active input alive if the user pans the title out of view
+  if (!editing_title && !ImGui::IsRectVisible(top_left, bottom_right)) {
     return;
   }
 
@@ -772,16 +803,53 @@ void ClassView::drawClass(model::Class p_class, model::UML &, DrawContext &p_con
   const ImDrawListFlags flags = draw->Flags;
   draw->Flags |= ImDrawListFlags_TextNoPixelSnap;
 
-  // Center the class name in the title bar at the current zoom
-  const std::string name = p_class.getName();
-  const float width      = m_font->CalcTextSizeA(size, FLT_MAX, 0, name.c_str()).x;
-  const float x          = (min.x + max.x - width) / 2;
-  const float y          = (min.y + title_end - size) / 2;
-  draw->AddText(m_font, size, { x, y }, ink, name.c_str());
+  if (editing_title) {
+    // Match the input frame to the title at the current zoom
+    ImGui::SetCursorScreenPos(top_left);
+    ImGui::PushFont(m_font, size);
+    const float width  = max.x - min.x;
+    const float height = title_end - min.y;
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, { titlePadding(width, m_changed_title->c_str()), (height - ImGui::GetFontSize()) / 2 });
+    ImGui::SetNextItemWidth(width);
+
+    // Recenter the edited buffer before ImGui draws the text, selection and caret this frame
+    constexpr auto input_flags = ImGuiInputTextFlags_AutoSelectAll | ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackEdit;
+    const bool enter           = ImGui::InputText("##classTitle", &*m_changed_title, input_flags, [](ImGuiInputTextCallbackData *p_data) {
+      ImGui::GetStyle().FramePadding.x = titlePadding(ImGui::GetItemRectSize().x, p_data->Buf);
+      return 0;
+    });
+    ImGui::PopStyleVar();
+    ImGui::PopFont();
+
+    // Keep rejected names available for correction and leave the snapshot unchanged
+    if (enter || ImGui::IsItemDeactivated()) {
+      const auto controller = p_context.getController();
+      if (controller && !controller->get().changeClassName(p_class.getID(), *m_changed_title)) {
+        ImGui::SetKeyboardFocusHere(-1);
+      } else {
+        m_changed_title.reset();
+        if (!enter) {
+          m_modified_class.reset();
+        }
+      }
+    }
+    if (m_changed_title && std::ranges::any_of(p_uml.getClasses(), [&](const auto &entry) {
+          return entry.first != p_class.getID() && entry.second.getName() == *m_changed_title;
+        })) {
+      draw->AddRect(top_left, { max.x, title_end }, IM_COL32(232, 63, 63, 255), 0.0f, 3.0f);
+      ImGui::SetItemTooltip("Class name already in use");
+    }
+  } else {
+    // Center the class name in the title bar at the current zoom
+    const std::string name = p_class.getName();
+    const float width      = m_font->CalcTextSizeA(size, FLT_MAX, 0, name.c_str()).x;
+    const float x          = (min.x + max.x - width) / 2;
+    const float y          = (min.y + title_end - size) / 2;
+    draw->AddText(m_font, size, { x, y }, ink, name.c_str());
+  }
 
   // Highlight only the selected declaration, behind its text
-  const bool selected = m_modified_class == p_class.getID();
-  const bool editing  = m_changed_method || m_changed_attribute;
+  const bool editing = m_changed_method || m_changed_attribute;
   if (selected && editing) {
     const float top = m_changed_method ? methods_top + *m_changed_method * row : attributes_top + *m_changed_attribute * row;
     draw->AddRectFilled({ min.x, top }, { max.x, top + row }, IM_COL32(255, 218, 147, 255));
@@ -804,7 +872,7 @@ void ClassView::drawClass(model::Class p_class, model::UML &, DrawContext &p_con
   draw->Flags = flags;
   draw->PopClipRect();
   draw->AddRect(top_left, bottom_right, line);
-  if (selected && !editing && p_context.getController()) {
+  if (selected && !editing && !editing_title && p_context.getController()) {
     drawResizeHandles(*draw, min, max);
   }
 }
