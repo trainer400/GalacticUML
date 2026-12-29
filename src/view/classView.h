@@ -19,6 +19,11 @@ namespace detail {
 inline constexpr float PIXELS_PER_UNIT = 16.0f;
 
 /**
+ * @brief Get the bold face registered in the current ImGui atlas
+ */
+ImFont *titleFont();
+
+/**
  * @brief Project the corners shared by the class outline and its connectors
  */
 std::pair<glm::vec2, glm::vec2> classBounds(const model::Class &p_class);
@@ -67,7 +72,7 @@ private:
   std::optional<std::string> m_changed_title;
   glm::vec2 m_drag_offset{ 0.0f };
   glm::vec2 m_resize_offset{ 0.0f }; // Zero during a drag
-  ImFont *m_font = nullptr;          // Owned by the ImGui font atlas
+  ImFont *m_font = nullptr;          // Title face owned by the ImGui font atlas
 };
 
 } // namespace view

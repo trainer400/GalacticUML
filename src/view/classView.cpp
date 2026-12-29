@@ -9,7 +9,6 @@
 #include <implot.h>
 #include <misc/cpp/imgui_stdlib.h>
 #include <ranges>
-#include <stdexcept>
 #include <string>
 
 namespace view {
@@ -128,24 +127,11 @@ static std::string signature(const model::Method &p_method) {
 }
 
 /**
- * @brief Keep fractional character advances so rounding errors do not accumulate across a line
- */
-static ImFont *loadClassFont() {
-  ImFontConfig config;
-  config.PixelSnapH = false;
-  auto *font        = ImGui::GetIO().Fonts->AddFontDefaultVector(&config);
-  if (!font) {
-    throw std::runtime_error("Could not load the embedded diagram font");
-  }
-  return font;
-}
-
-/**
  * @brief Measure exactly the labels drawn by ClassView at the base zoom
  */
-static glm::vec2 minimumSize(const model::Class &p_class, ImFont &p_font) {
-  const auto width = [&](const std::string &p_text) { return p_font.CalcTextSizeA(FONT_SIZE, FLT_MAX, 0, p_text.c_str()).x; };
-  float longest    = width(p_class.getName());
+static glm::vec2 minimumSize(const model::Class &p_class, ImFont &p_title_font) {
+  const auto width = [](const std::string &p_text) { return ImGui::GetFont()->CalcTextSizeA(FONT_SIZE, FLT_MAX, 0, p_text.c_str()).x; };
+  float longest    = p_title_font.CalcTextSizeA(FONT_SIZE, FLT_MAX, 0, p_class.getName().c_str()).x;
   for (const auto &attribute : p_class.getAttributes()) {
     longest = std::max(longest, width(visibility(attribute.getProtection()) + declaration(attribute)));
   }
@@ -406,9 +392,7 @@ void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
   if (!target) {
     return;
   }
-  if (!m_font) {
-    m_font = loadClassFont();
-  }
+  m_font = detail::titleFont();
 
   // The snapshot still has the original size, including automatic dimensions
   const glm::vec2 size    = classSize(*target);
@@ -449,12 +433,12 @@ void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
 }
 
 /**
- * @brief Draw the settings title in bold with a one-pixel offset in the embedded font
+ * @brief Use the bold face at the current popup text size
  */
 static void settingsTitle(const char *p_title) {
+  ImGui::PushFont(detail::titleFont(), 0);
   ImGui::TextUnformatted(p_title);
-  const ImVec2 pos = ImGui::GetItemRectMin();
-  ImGui::GetWindowDrawList()->AddText({ pos.x + 1, pos.y }, ImGui::GetColorU32(ImGuiCol_Text), p_title);
+  ImGui::PopFont();
   ImGui::Separator();
 }
 
@@ -777,9 +761,7 @@ void ClassView::drawClass(model::Class p_class, model::UML &p_uml, DrawContext &
     return;
   }
 
-  if (!m_font) {
-    m_font = loadClassFont();
-  }
+  m_font = detail::titleFont();
 
   // Keep the text and compartments aligned with the zoomed rectangle
   const float scale          = classScale();
@@ -855,18 +837,19 @@ void ClassView::drawClass(model::Class p_class, model::UML &p_uml, DrawContext &
     draw->AddRectFilled({ min.x, top }, { max.x, top + row }, IM_COL32(255, 218, 147, 255));
   }
 
-  // Clip long declarations at the class boundary
+  // Draw declarations in the regular face and clip them at the class boundary
+  auto *regular    = ImGui::GetFont();
   const float left = min.x + TEXT_PADDING * scale;
   float cursor     = attributes_top + 2 * scale;
   for (const auto &attribute : p_class.getAttributes()) {
     const std::string text = visibility(attribute.getProtection()) + declaration(attribute);
-    draw->AddText(m_font, size, { left, cursor }, ink, text.c_str());
+    draw->AddText(regular, size, { left, cursor }, ink, text.c_str());
     cursor += row;
   }
 
   cursor = methods_top + 2 * scale;
   for (const auto &method : p_class.getMethods()) {
-    draw->AddText(m_font, size, { left, cursor }, ink, signature(method).c_str());
+    draw->AddText(regular, size, { left, cursor }, ink, signature(method).c_str());
     cursor += row;
   }
   draw->Flags = flags;

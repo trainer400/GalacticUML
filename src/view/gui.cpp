@@ -1,10 +1,46 @@
 #include "gui.h"
 
+#include "droid_sans_bold.h"
+#include "droid_sans_regular.h"
+
+#include <cstdio>
 #include <imgui.h>
+#include <stdexcept>
+#include <string>
 
 namespace view {
 
+ImFont *detail::titleFont() {
+  auto *bold = static_cast<ImFont *>(ImGui::GetIO().Fonts->UserData);
+  return bold ? bold : ImGui::GetFont();
+}
+
+/**
+ * @brief Register both faces once in the current atlas, keeping fractional advances for zoom
+ */
+static void loadFonts() {
+  ImGuiIO &io = ImGui::GetIO();
+  if (io.Fonts->UserData) {
+    return;
+  }
+
+  const auto load = [&](const char *p_name, const unsigned char *p_data, int p_size) {
+    ImFontConfig config;
+    std::snprintf(config.Name, sizeof(config.Name), "%s", p_name);
+    auto *font = io.Fonts->AddFontFromMemoryCompressedTTF(p_data, p_size, 13, &config);
+    if (!font) {
+      throw std::runtime_error(std::string("Could not load embedded font ") + p_name);
+    }
+    return font;
+  };
+
+  // Override the renderer's default and keep the title face with its owning atlas
+  io.FontDefault     = load("Droid Sans Regular", droid_sans_regular_compressed_data, droid_sans_regular_compressed_size);
+  io.Fonts->UserData = load("Droid Sans Bold", droid_sans_bold_compressed_data, droid_sans_bold_compressed_size);
+}
+
 void GUI::applyDefaultStyle() {
+  loadFonts();
   ImGuiStyle &style     = ImGui::GetStyle();
   style.ItemSpacing     = { 10.0f, 6.0f };
   style.CellPadding     = { 8.0f, 4.0f };

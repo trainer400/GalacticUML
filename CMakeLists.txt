@@ -45,13 +45,31 @@ set(GALACTICUML_CONTROLLER
 add_library(controller ${GALACTICUML_CONTROLLER})
 target_link_libraries(controller PUBLIC model Threads::Threads)
 
+# Embed the two faces with ImGui's own compressor at build time
+add_executable(font_compressor ${FRAMEWORK_DIR}/libs/ImGui/misc/fonts/binary_to_compressed_c.cpp)
+foreach(weight IN ITEMS regular bold)
+    set(font "${CMAKE_CURRENT_SOURCE_DIR}/fonts/droid-sans.${weight}.ttf")
+    set(header "${CMAKE_CURRENT_BINARY_DIR}/droid_sans_${weight}.h")
+    add_custom_command(
+        OUTPUT "${header}"
+        COMMAND ${CMAKE_COMMAND} "-DCOMPRESSOR=$<TARGET_FILE:font_compressor>"
+                "-DFONT=${font}" "-DOUTPUT=${header}" -DSYMBOL=droid_sans_${weight}
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedFont.cmake"
+        DEPENDS font_compressor "${font}" cmake/EmbedFont.cmake
+        VERBATIM
+    )
+    list(APPEND FONT_HEADERS "${header}")
+endforeach()
+
 # View
 add_library(view
+    ${FONT_HEADERS}
     src/view/classDiagramView.cpp
     src/view/classView.cpp
     src/view/gui.cpp
     src/view/relationView.cpp
 )
+target_include_directories(view PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(view PUBLIC controller framework)
 
 # Application

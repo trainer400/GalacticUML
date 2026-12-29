@@ -6,6 +6,7 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <cmath>
 #include <implot.h>
+#include <string_view>
 #include <vector>
 
 TEST_CASE("A draw context borrows an optional controller") {
@@ -26,6 +27,7 @@ struct DiagramFrame {
 
   DiagramFrame() {
     ImGui::CreateContext();
+    ImGui::GetIO().Fonts->AddFontDefault(); // Match the Vulkan renderer's initial atlas
     view::GUI::applyDefaultStyle();
     ImPlot::CreateContext();
     ImGuiIO &io    = ImGui::GetIO();
@@ -120,6 +122,32 @@ struct DiagramFrame {
     return {};
   }
 };
+
+TEST_CASE_METHOD(DiagramFrame, "Class titles and declarations use the embedded bold and regular faces") {
+  auto &io        = ImGui::GetIO();
+  const int count = io.Fonts->Fonts.Size;
+  view::GUI::applyDefaultStyle();
+  CHECK(io.Fonts->Fonts.Size == count);
+  REQUIRE(io.FontDefault);
+  auto *bold = view::detail::titleFont();
+  REQUIRE(bold);
+  CHECK(std::string_view(io.FontDefault->GetDebugName()) == "Droid Sans Regular");
+  CHECK(std::string_view(bold->GetDebugName()) == "Droid Sans Bold");
+
+  // Compare the actual advance between consecutive letters in the title and method
+  const size_t id = controller.addClass("MM").value();
+  REQUIRE(controller.addMethod(id, "MM"));
+  std::vector<float> positions;
+  int vertices = 0;
+  for (const auto &vertex : draw().VtxBuffer) {
+    if (vertex.col == IM_COL32(19, 34, 52, 255) && vertices++ % 4 == 0) {
+      positions.push_back(vertex.pos.x);
+    }
+  }
+  REQUIRE(positions.size() == 6);
+  CHECK(positions[1] - positions[0] == Catch::Approx(bold->CalcTextSizeA(21, 1000, 0, "M").x).margin(0.01));
+  CHECK(positions[3] - positions[2] == Catch::Approx(io.FontDefault->CalcTextSizeA(21, 1000, 0, "M").x).margin(0.01));
+}
 
 TEST_CASE_METHOD(DiagramFrame, "A one-unit move shifts an automatically sized class by one grid interval") {
   const size_t id = controller.addClass("Point").value();
@@ -1030,7 +1058,7 @@ TEST_CASE_METHOD(DiagramFrame, "Resizing past the opposite corner leaves room fo
   io.AddMousePosEvent(24 * 16, 20 * 16);
   io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
   const auto box    = bounds();
-  auto *font        = io.Fonts->Fonts.back();
+  auto *font        = io.FontDefault;
   const float width = font->CalcTextSizeA(21, 1000, 0, "+ translatePoint()").x;
   CHECK(box.z - box.x == std::ceil((width + 16) / 16) * 16);
   CHECK(box.w - box.y == 9 * 16);
