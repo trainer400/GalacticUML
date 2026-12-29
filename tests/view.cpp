@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <cmath>
 #include <implot.h>
 #include <vector>
@@ -691,6 +692,76 @@ static void addResizeBox(controller::Controller &p_controller, view::ClassDiagra
   const size_t id = p_controller.addClass("Box").value();
   REQUIRE(p_controller.changeClassPos(id, { 4, 4 }));
   REQUIRE(p_controller.changeClassDimensions(id, { 12, 8 }));
+}
+
+TEST_CASE_METHOD(DiagramFrame, "A selected class shows four side bars and four corner dots without changing the model") {
+  addResizeBox(controller, diagram);
+  const size_t other = controller.addClass("Other").value();
+  REQUIRE(controller.changeClassPos(other, { 22, 4 }));
+  REQUIRE(controller.addAttribute(other, "x"));
+  REQUIRE(controller.addMethod(other, "move"));
+
+  // Measure the white handle geometry around each expected center
+  const auto handle = [](const ImDrawList &p_draw, float p_x, float p_y) {
+    ImVec2 extent;
+    for (const auto &vertex : p_draw.VtxBuffer) {
+      const float dx = std::abs(vertex.pos.x - p_x);
+      const float dy = std::abs(vertex.pos.y - p_y);
+      if (vertex.col == IM_COL32_WHITE && dx < 16 && dy < 16) {
+        extent.x = std::max(extent.x, dx);
+        extent.y = std::max(extent.y, dy);
+      }
+    }
+    return extent;
+  };
+  CHECK(handle(draw(), 64, 64).x == 0);
+  click({ 100, 80 });
+  CHECK_FALSE(controller.changedFromLastGet());
+  const auto &selected = draw();
+  for (float x : { 64, 256 }) {
+    const auto side = handle(selected, x, 128);
+    CHECK(side.y > side.x);
+    for (float y : { 64, 192 }) {
+      const auto dot = handle(selected, x, y);
+      CHECK(dot.x > 0);
+      CHECK(dot.x == Catch::Approx(dot.y).margin(1));
+    }
+  }
+  for (float y : { 64, 192 }) {
+    const auto side = handle(selected, 160, y);
+    CHECK(side.x > side.y);
+  }
+  SECTION("The corner follows both the resize preview and the committed box") {
+    auto &io = ImGui::GetIO();
+    io.AddMousePosEvent(256, 192);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    draw();
+    io.AddMousePosEvent(288, 224);
+    CHECK(handle(draw(), 288, 224).x > 0);
+    CHECK_FALSE(controller.changedFromLastGet());
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    CHECK(handle(draw(), 288, 224).x > 0);
+    CHECK(controller.changedFromLastGet());
+    CHECK(handle(draw(), 288, 224).x > 0);
+  }
+  SECTION("Clicking empty space clears the selection") {
+    click({ 700, 500 });
+    CHECK(handle(draw(), 64, 64).x == 0);
+  }
+  SECTION("Escape clears the selection") {
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
+    CHECK(handle(draw(), 64, 64).x == 0);
+  }
+  SECTION("Selecting another class moves the handles and opening an editor hides them") {
+    const float y = GENERATE(109.0f, 143.0f);
+    click({ 400, y });
+    const auto &next = draw();
+    CHECK(handle(next, 64, 64).x == 0);
+    CHECK(handle(next, 352, 64).x > 0);
+    click({ 400, y });
+    CHECK(handle(draw(), 352, 64).x == 0);
+    CHECK(ImGui::GetDrawData()->CmdListsCount > 1);
+  }
 }
 
 TEST_CASE_METHOD(DiagramFrame, "The GUI draws the diagonal cursor on each corner and throughout resizing") {

@@ -19,6 +19,7 @@ static constexpr float ROW_HEIGHT          = 24;
 static constexpr float COMPARTMENT_PADDING = 10;
 static constexpr float FONT_SIZE           = 21;
 static constexpr float TEXT_PADDING        = 8;
+static constexpr float RESIZE_GRIP         = 5;
 
 /**
  * @brief Scale the class layout and its mouse targets by the same zoom factor
@@ -277,23 +278,12 @@ static void snapBounds(const model::UML &p_uml, size_t p_id, glm::vec2 &p_min, g
 }
 
 /**
- * @brief Resolve the active class in this snapshot and end the gesture on release or cancellation
+ * @brief Preview movement through the release frame without changing the model on a simple click
  */
-static model::Class *activeClass(model::UML &p_uml, std::optional<size_t> &p_id) {
-  constexpr auto button = ImGuiMouseButton_Left;
-  const auto target     = p_uml.getClass(*p_id);
-  const bool released   = ImGui::IsMouseReleased(button);
-  if (!target || ImGui::IsKeyPressed(ImGuiKey_Escape) || !ImGui::IsMousePosValid() || (!released && !ImGui::IsMouseDown(button))) {
-    p_id.reset();
-    return nullptr;
-  }
-
-  // A click without movement must leave the class unchanged
-  if (released) {
-    p_id.reset();
-  }
-  const ImVec2 delta = ImGui::GetMouseDragDelta(button, 0);
-  return delta.x == 0 && delta.y == 0 ? nullptr : &target->get();
+static model::Class *activeClass(model::UML &p_uml, size_t p_id) {
+  const ImVec2 delta = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0);
+  const auto target  = p_uml.getClass(p_id);
+  return !target || (delta.x == 0 && delta.y == 0) ? nullptr : &target->get();
 }
 
 /**
@@ -330,7 +320,7 @@ void ClassView::handleDrag(model::UML &p_uml, DrawContext &p_context) {
     return;
   }
 
-  auto *target = activeClass(p_uml, m_modified_class);
+  auto *target = activeClass(p_uml, *m_modified_class);
   if (!target) {
     return;
   }
@@ -359,37 +349,46 @@ static void resizeCursor(glm::vec2 p_offset) {
 }
 
 void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
-  if (m_changed_method || m_changed_attribute || (m_modified_class && m_resize_offset == glm::vec2(0))) {
+  if (m_changed_method || m_changed_attribute) {
     return;
+  }
+
+  // A new press picks an edge first, then handleDrag checks the interior
+  constexpr auto button = ImGuiMouseButton_Left;
+  const bool active     = ImGui::IsMouseDown(button) || ImGui::IsMouseReleased(button);
+  if (ImGui::IsMouseClicked(button) || ImGui::IsKeyPressed(ImGuiKey_Escape) || (active && !ImGui::IsMousePosValid()) ||
+      (m_modified_class && !p_uml.getClasses().contains(*m_modified_class))) {
+    m_modified_class.reset();
   }
 
   const ImPlotPoint mouse = ImPlot::GetPlotMousePos();
   const glm::vec2 cursor(mouse.x, mouse.y);
-  if (!m_modified_class) {
+
+  // Keep the selection after release while allowing hover feedback on every class
+  if (!m_modified_class || !active) {
     if (!ImGui::IsWindowHovered() || !ImGui::IsMousePosValid()) {
       return;
     }
 
     // Test the topmost class first, including a narrow band outside its border
-    constexpr float grip = 5;
     const ImVec2 pointer = ImGui::GetMousePos();
     for (const auto &[id, value] : std::views::reverse(p_uml.getClasses())) {
       const auto [min, max] = detail::classBounds(value);
-      if (!ImGui::IsMouseHoveringRect({ min.x - grip, min.y - grip }, { max.x + grip, max.y + grip })) {
+      if (!ImGui::IsMouseHoveringRect({ min.x - RESIZE_GRIP, min.y - RESIZE_GRIP }, { max.x + RESIZE_GRIP, max.y + RESIZE_GRIP })) {
         continue;
       }
 
       // Signed offsets from the center identify the moving edges, with zero for an untouched axis
       glm::vec2 offset = cursor - glm::vec2(value.getPos()) - classSize(value) / 2.0f;
       for (int axis = 0; axis < 2; ++axis) {
-        const float inset = std::min(grip, (max[axis] - min[axis]) / 4);
+        const float inset = std::min(RESIZE_GRIP, (max[axis] - min[axis]) / 4);
         if (pointer[axis] > min[axis] + inset && pointer[axis] < max[axis] - inset) {
           offset[axis] = 0;
         }
       }
       if (offset != glm::vec2(0)) {
         resizeCursor(offset);
-        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        if (ImGui::IsMouseClicked(button)) {
           m_modified_class = id;
           m_resize_offset  = offset;
         }
@@ -399,8 +398,11 @@ void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
     return;
   }
 
+  if (m_resize_offset == glm::vec2(0)) {
+    return;
+  }
   resizeCursor(m_resize_offset);
-  auto *target = activeClass(p_uml, m_modified_class);
+  auto *target = activeClass(p_uml, *m_modified_class);
   if (!target) {
     return;
   }
@@ -648,7 +650,7 @@ handleMemberChange(model::UML &p_uml, DrawContext &p_context, std::optional<size
   const char *popup = p_methods ? "##method" : "##attribute";
   const auto count  = [p_methods](const model::Class &p_class) { return p_methods ? p_class.getMethods().size() : p_class.getAttributes().size(); };
   if (!p_index) {
-    if (p_class_id || !ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+    if (!ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
       return;
     }
     const auto *value = hoveredClass(p_uml);
@@ -697,14 +699,46 @@ handleMemberChange(model::UML &p_uml, DrawContext &p_context, std::optional<size
 }
 
 void ClassView::handleMethodChange(model::UML &p_uml, DrawContext &p_context) {
-  handleMemberChange(p_uml, p_context, m_modified_class, m_changed_method, true);
+  if (!m_changed_attribute) {
+    handleMemberChange(p_uml, p_context, m_modified_class, m_changed_method, true);
+  }
 }
 
 void ClassView::handleAttributeChange(model::UML &p_uml, DrawContext &p_context) {
-  handleMemberChange(p_uml, p_context, m_modified_class, m_changed_attribute, false);
+  if (!m_changed_method) {
+    handleMemberChange(p_uml, p_context, m_modified_class, m_changed_attribute, false);
+  }
 }
 
-void ClassView::drawClass(model::Class p_class, model::UML &, DrawContext &) {
+/**
+ * @brief Mark the resize targets in screen pixels, shrinking them on very small boxes
+ */
+static void drawResizeHandles(ImDrawList &p_draw, glm::vec2 p_min, glm::vec2 p_max) {
+  constexpr ImU32 rim    = IM_COL32(105, 127, 149, 255);
+  const glm::vec2 size   = p_max - p_min;
+  const glm::vec2 center = (p_min + p_max) / 2.0f;
+  const float radius     = std::min({ RESIZE_GRIP, size.x / 5, size.y / 5 });
+
+  // Keep the side bars parallel to the edge and clear of both corners
+  const auto bar = [&](float p_x, float p_y, float p_dx, float p_dy) {
+    const ImVec2 min(p_x - p_dx, p_y - p_dy);
+    const ImVec2 max(p_x + p_dx, p_y + p_dy);
+    p_draw.AddRectFilled(min, max, IM_COL32_WHITE, radius);
+    p_draw.AddRect(min, max, rim, radius);
+  };
+  for (float x : { p_min.x, p_max.x }) {
+    bar(x, center.y, radius / 2, std::min(12.0f, size.y / 4));
+    for (float y : { p_min.y, p_max.y }) {
+      p_draw.AddCircleFilled({ x, y }, radius, IM_COL32_WHITE);
+      p_draw.AddCircle({ x, y }, radius, rim);
+    }
+  }
+  for (float y : { p_min.y, p_max.y }) {
+    bar(center.x, y, std::min(12.0f, size.x / 4), radius / 2);
+  }
+}
+
+void ClassView::drawClass(model::Class p_class, model::UML &, DrawContext &p_context) {
   const auto [min, max] = detail::classBounds(p_class);
   const ImVec2 top_left(min.x, min.y);
   const ImVec2 bottom_right(max.x, max.y);
@@ -746,7 +780,9 @@ void ClassView::drawClass(model::Class p_class, model::UML &, DrawContext &) {
   draw->AddText(m_font, size, { x, y }, ink, name.c_str());
 
   // Highlight only the selected declaration, behind its text
-  if (m_modified_class == p_class.getID() && (m_changed_method || m_changed_attribute)) {
+  const bool selected = m_modified_class == p_class.getID();
+  const bool editing  = m_changed_method || m_changed_attribute;
+  if (selected && editing) {
     const float top = m_changed_method ? methods_top + *m_changed_method * row : attributes_top + *m_changed_attribute * row;
     draw->AddRectFilled({ min.x, top }, { max.x, top + row }, IM_COL32(255, 218, 147, 255));
   }
@@ -768,6 +804,9 @@ void ClassView::drawClass(model::Class p_class, model::UML &, DrawContext &) {
   draw->Flags = flags;
   draw->PopClipRect();
   draw->AddRect(top_left, bottom_right, line);
+  if (selected && !editing && p_context.getController()) {
+    drawResizeHandles(*draw, min, max);
+  }
 }
 
 } // namespace view
