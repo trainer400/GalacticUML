@@ -4,6 +4,17 @@
 
 namespace view {
 
+void GUI::applyDefaultStyle() {
+  ImGuiStyle &style     = ImGui::GetStyle();
+  style.ItemSpacing     = { 10.0f, 6.0f };
+  style.CellPadding     = { 8.0f, 4.0f };
+  style.PopupBorderSize = 2.0f;
+  style.WindowRounding  = 3.0f;
+  style.FrameRounding   = 3.0f;
+  style.PopupRounding   = 3.0f;
+  style.GrabRounding    = 3.0f;
+}
+
 void GUI::draw() {
   const ImGuiViewport *viewport = ImGui::GetMainViewport();
   ImGui::SetNextWindowPos(viewport->WorkPos);

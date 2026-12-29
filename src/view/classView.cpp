@@ -662,10 +662,7 @@ handleMemberChange(model::UML &p_uml, DrawContext &p_context, std::optional<size
 
   // Restore padding inside the editor even when the canvas fills its window
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 10, 10 });
-  ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 5.0f);
-  const bool visible = ImGui::BeginPopup(popup);
-  ImGui::PopStyleVar(); // Keep the protection menu's own corner style
-  if (visible) {
+  if (ImGui::BeginPopup(popup)) {
     if (!target || !controller || *p_index >= count(target->get())) {
       ImGui::CloseCurrentPopup();
     } else if (p_methods) {

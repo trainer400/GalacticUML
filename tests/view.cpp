@@ -25,6 +25,7 @@ struct DiagramFrame {
 
   DiagramFrame() {
     ImGui::CreateContext();
+    view::GUI::applyDefaultStyle();
     ImPlot::CreateContext();
     ImGuiIO &io    = ImGui::GetIO();
     io.IniFilename = nullptr;
@@ -72,12 +73,20 @@ struct DiagramFrame {
    */
   std::vector<ImVec2> controls(ImGuiCol p_color) {
     std::vector<ImVec2> fields;
-    const auto &vertices = ImGui::GetDrawData()->CmdLists.back()->VtxBuffer;
-    for (int i = 0; i + 3 < vertices.Size; ++i) {
-      if (vertices[i].col == ImGui::GetColorU32(p_color)) {
-        fields.emplace_back(vertices[i].pos.x + 5, vertices[i].pos.y + 5);
-        i += 3;
+    const auto &list  = *ImGui::GetDrawData()->CmdLists.back();
+    const ImU32 color = ImGui::GetColorU32(p_color);
+
+    // Only the first triangle of a filled rectangle uses three new vertices, even with rounded corners
+    std::vector<bool> used(list.VtxBuffer.Size);
+    for (int i = 0; i < list.IdxBuffer.Size; i += 3) {
+      const auto a = list.IdxBuffer[i];
+      const auto b = list.IdxBuffer[i + 1];
+      const auto c = list.IdxBuffer[i + 2];
+      if (!used[a] && !used[b] && !used[c] && list.VtxBuffer[a].col == color) {
+        const auto &corner = list.VtxBuffer[a].pos;
+        fields.emplace_back(corner.x + 5, corner.y + 5);
       }
+      used[a] = used[b] = used[c] = true;
     }
     return fields;
   }

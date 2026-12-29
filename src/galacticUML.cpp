@@ -42,6 +42,7 @@ void GalacticUML::init() {
   m_renderer->selectCommandBuffer(std::move(m_command_buffer));
   m_renderer->setupImGui(m_window->getWindow(), [this]() { onGUIUpdate(); });
   ImGui::GetIO().IniFilename = nullptr;
+  view::GUI::applyDefaultStyle();
 }
 
 void GalacticUML::run() {

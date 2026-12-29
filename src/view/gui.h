@@ -18,6 +18,11 @@ public:
   explicit GUI(void (&p_initialize)(controller::Controller &, ClassDiagramView &)) { p_initialize(m_controller, m_uml_view); }
 
   /**
+   * @brief Apply the application defaults to the current ImGui context
+   */
+  static void applyDefaultStyle();
+
+  /**
    * @brief Fill the application window with the diagram
    */
   void draw();
