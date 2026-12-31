@@ -2,12 +2,29 @@
 
 #include "controller/controller.h"
 
+#include <GLFW/glfw3.h>
 #include <algorithm>
 #include <cmath>
 #include <implot.h>
 #include <ranges>
 
 namespace view {
+
+/**
+ * @brief Recognize the shared plus/equal key, keypad plus and dedicated plus on Italian keyboards
+ */
+static bool zoomInPressed() {
+  if (ImGui::IsKeyPressed(ImGuiKey_Equal) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd)) {
+    return true;
+  }
+
+  // GLFW reports a dedicated plus at the physical right bracket position on these layouts
+  if (ImGui::IsKeyPressed(ImGuiKey_RightBracket) && ImGui::GetIO().BackendPlatformUserData) {
+    const char *key = glfwGetKeyName(GLFW_KEY_RIGHT_BRACKET, 0);
+    return key && key[0] == '+';
+  }
+  return false;
+}
 
 void ClassDiagramView::onViewUpdate(glm::vec2 p_new_pos, glm::vec2 p_new_dim) {
   if (p_new_dim.x > 0 && p_new_dim.y > 0) {
@@ -33,17 +50,25 @@ void ClassDiagramView::draw(DrawContext &p_context) {
   glm::vec2 pos       = m_view_pos;
   const ImGuiIO &io   = ImGui::GetIO();
   const ImVec2 origin = ImGui::GetCursorScreenPos();
-  if (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(origin, { origin.x + size.x, origin.y + size.y })) {
-    if (ImGui::IsMouseDragging(ImGuiMouseButton_Right, 0.0f)) {
-      pos -= glm::vec2(io.MouseDelta.x, io.MouseDelta.y) / scale;
-    }
+  const bool hovered  = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(origin, { origin.x + size.x, origin.y + size.y });
+  if (hovered && ImGui::IsMouseDragging(ImGuiMouseButton_Right, 0.0f)) {
+    pos -= glm::vec2(io.MouseDelta.x, io.MouseDelta.y) / scale;
+  }
 
-    // Keep the diagram point below the cursor stationary while zooming
-    if (io.KeyCtrl && io.MouseWheel != 0) {
-      const float next = std::clamp(scale * std::pow(1.15f, io.MouseWheel), min_scale, max_scale);
-      pos += glm::vec2(io.MousePos.x - origin.x, io.MousePos.y - origin.y) * (1.0f / scale - 1.0f / next);
-      scale = next;
-    }
+  // Allow Shift for layouts where typing plus requires it
+  float steps = hovered && io.KeyCtrl ? io.MouseWheel : 0.0f;
+  if (io.KeyCtrl && !io.KeyAlt && !io.KeySuper && ImGui::IsWindowFocused() && !io.WantTextInput &&
+      !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
+    const bool zoom_out = ImGui::IsKeyPressed(ImGuiKey_Minus) || ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract);
+    steps += int(zoomInPressed()) - int(zoom_out);
+  }
+
+  // Keep the point under the pointer fixed, or the canvas center when the pointer is outside
+  if (steps != 0) {
+    const auto anchor = hovered ? glm::vec2(io.MousePos.x - origin.x, io.MousePos.y - origin.y) : pixels / 2.0f;
+    const float next  = std::clamp(scale * std::pow(1.15f, steps), min_scale, max_scale);
+    pos += anchor * (1.0f / scale - 1.0f / next);
+    scale = next;
   }
   onViewUpdate(pos, pixels / scale);
 

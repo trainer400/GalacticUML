@@ -1135,6 +1135,59 @@ TEST_CASE_METHOD(DiagramFrame, "A diagram renders each relation type between the
   }
 }
 
+TEST_CASE_METHOD(DiagramFrame, "Ctrl plus and minus zoom the focused diagram in wheel-sized steps") {
+  const size_t id = controller.addClass("Point").value();
+  REQUIRE(controller.changeClassPos(id, { 6, 6 }));
+  REQUIRE(controller.changeClassDimensions(id, { 12, 6 }));
+  auto &io           = ImGui::GetIO();
+  const bool hovered = GENERATE(true, false);
+  if (hovered) {
+    io.AddMousePosEvent(96, 96);
+  }
+  draw();
+
+  const auto press = [&](ImGuiKey p_key) {
+    io.AddKeyEvent(p_key, true);
+    draw();
+    io.AddKeyEvent(p_key, false);
+    return bounds();
+  };
+  const auto plus  = GENERATE(ImGuiKey_Equal, ImGuiKey_KeypadAdd);
+  const auto minus = plus == ImGuiKey_Equal ? ImGuiKey_Minus : ImGuiKey_KeypadSubtract;
+  CHECK(press(plus).z == 288);
+  CHECK(press(minus).z == 288);
+
+  // The main keyboard may require Shift to type plus
+  io.AddKeyEvent(ImGuiMod_Ctrl, true);
+  io.AddKeyEvent(ImGuiMod_Shift, plus == ImGuiKey_Equal && GENERATE(false, true));
+  const auto zoomed = press(plus);
+  CHECK(zoomed.z - zoomed.x == Catch::Approx(192 * 1.15f));
+  CHECK(zoomed.x == Catch::Approx(hovered ? 96.0f : 400 + (96 - 400) * 1.15f));
+  CHECK(zoomed.y == Catch::Approx(hovered ? 96.0f : 300 + (96 - 300) * 1.15f));
+
+  io.AddKeyEvent(ImGuiMod_Shift, false);
+  const auto restored = press(minus);
+  CHECK(restored.x == Catch::Approx(96));
+  CHECK(restored.z == Catch::Approx(288));
+  CHECK_FALSE(controller.changedFromLastGet());
+}
+
+TEST_CASE_METHOD(DiagramFrame, "Keyboard zoom leaves the diagram still while editing text") {
+  const size_t id = controller.addClass("Point").value();
+  REQUIRE(controller.addAttribute(id, "x"));
+  const auto initial = bounds();
+  const float y      = GENERATE(16.0f, 48.0f);
+  click({ 60, y });
+  click({ 60, y });
+  draw();
+
+  auto &io = ImGui::GetIO();
+  REQUIRE(io.WantTextInput);
+  io.AddKeyEvent(ImGuiMod_Ctrl, true);
+  io.AddKeyEvent(ImGuiKey_Minus, true);
+  CHECK(bounds().z == initial.z);
+}
+
 TEST_CASE_METHOD(DiagramFrame, "Pan and cursor-centered zoom move the projected class without editing its geometry") {
   const size_t id = controller.addClass("Point").value();
   REQUIRE(controller.changeClassPos(id, { 6, 6 }));
