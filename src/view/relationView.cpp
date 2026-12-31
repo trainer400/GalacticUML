@@ -3,6 +3,7 @@
 #include "classView.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -42,6 +43,56 @@ static void drawSegment(ImDrawList &p_draw, glm::vec2 p_start, glm::vec2 p_end, 
   }
 }
 
+/**
+ * @brief Return the projected points and segment count for drawing and hit testing
+ */
+static std::pair<std::array<glm::vec2, 5>, size_t> relationPath(const model::Class &p_source, const model::Class &p_destination) {
+  const auto [a_min, a_max] = detail::classBounds(p_source);
+  if (p_source.getID() == p_destination.getID()) {
+    const glm::vec2 middle = (a_min + a_max) / 2.0f;
+    const glm::vec2 corner(a_max.x + 32, a_min.y - 32);
+    return { { glm::vec2(a_max.x, middle.y), glm::vec2(corner.x, middle.y), corner, glm::vec2(middle.x, corner.y), glm::vec2(middle.x, a_min.y) },
+             4 };
+  }
+
+  // On overlapping axes choose the center of the shared interval
+  const auto [b_min, b_max] = detail::classBounds(p_destination);
+  const glm::vec2 middle    = (glm::max(a_min, b_min) + glm::min(a_max, b_max)) / 2.0f;
+  return { { glm::clamp(middle, a_min, a_max), glm::clamp(middle, b_min, b_max) }, 1 };
+}
+
+static glm::vec2 usageLabel(glm::vec2 p_start, glm::vec2 p_end) {
+  const ImVec2 size      = ImGui::CalcTextSize("<<use>>");
+  const auto delta       = glm::abs(p_end - p_start);
+  const glm::vec2 offset = delta.x > delta.y ? glm::vec2(-size.x / 2, -size.y - 4) : glm::vec2(6, -size.y / 2);
+  return (p_start + p_end) / 2.0f + offset;
+}
+
+bool detail::overRelation(const model::Class &p_source, const model::Class &p_destination, model::RelationType p_type) {
+  const auto [path, last] = relationPath(p_source, p_destination);
+  const auto pointer      = ImGui::GetMousePos();
+  const glm::vec2 mouse(pointer.x, pointer.y);
+
+  // Include arrowheads and the gaps between dashes in the connector target
+  for (size_t i = 0; i < last; ++i) {
+    const auto line            = path[i + 1] - path[i];
+    const float length_squared = glm::dot(line, line);
+    if (length_squared == 0) {
+      continue;
+    }
+    const float t = std::clamp(glm::dot(mouse - path[i], line) / length_squared, 0.0f, 1.0f);
+    if (glm::distance(mouse, path[i] + t * line) <= 6) {
+      return true;
+    }
+  }
+  if (p_type == model::RelationType::USAGE && path[last - 1] != path[last]) {
+    const auto pos  = usageLabel(path[last - 1], path[last]);
+    const auto size = ImGui::CalcTextSize("<<use>>");
+    return ImGui::IsMouseHoveringRect(point(pos), { pos.x + size.x, pos.y + size.y });
+  }
+  return false;
+}
+
 void RelationView::drawRelation(size_t p_id_src, const model::Relation &p_relation, const model::UML &p_uml) {
   const auto source      = p_uml.getClass(p_id_src);
   const auto destination = p_uml.getClass(p_relation.getDestination());
@@ -49,37 +100,22 @@ void RelationView::drawRelation(size_t p_id_src, const model::Relation &p_relati
     return;
   }
 
-  // On overlapping axes choose the center of the shared interval
-  // On separated axes clamp to the two closest edges
-  const auto [a_min, a_max] = detail::classBounds(source->get());
-  const auto [b_min, b_max] = detail::classBounds(destination->get());
-  const glm::vec2 middle    = (glm::max(a_min, b_min) + glm::min(a_max, b_max)) / 2.0f;
-  glm::vec2 start           = glm::clamp(middle, a_min, a_max);
-  glm::vec2 end             = glm::clamp(middle, b_min, b_max);
-
   const model::RelationType type = p_relation.getType();
   const bool diamond             = type == model::RelationType::AGGREGATION || type == model::RelationType::COMPOSITION;
   const bool triangle            = type == model::RelationType::GENERALIZATION || type == model::RelationType::REALIZATION;
   const bool dashed = type == model::RelationType::REALIZATION || type == model::RelationType::DEPENDENCY || type == model::RelationType::USAGE;
   auto &draw        = *ImPlot::GetPlotDrawList();
 
-  // A self-relation needs a visible path outside the class
-  if (p_id_src == p_relation.getDestination()) {
-    start = { a_max.x, middle.y };
-    end   = { middle.x, a_min.y };
-    const glm::vec2 corner(a_max.x + 32, a_min.y - 32);
-    const glm::vec2 right(corner.x, start.y);
-    const glm::vec2 top(end.x, corner.y);
-    drawSegment(draw, right, corner, dashed);
-    drawSegment(draw, corner, top, dashed);
-    if (diamond) {
-      drawSegment(draw, top, end, dashed);
-      end = right;
-    } else {
-      drawSegment(draw, start, right, dashed);
-      start = top;
+  // Only the segment carrying the arrowhead or diamond needs special drawing
+  const auto [path, last] = relationPath(source->get(), destination->get());
+  const size_t marker     = diamond ? 0 : last - 1;
+  for (size_t i = 0; i < last; ++i) {
+    if (i != marker) {
+      drawSegment(draw, path[i], path[i + 1], dashed);
     }
   }
+  const auto start = path[marker];
+  const auto end   = path[marker + 1];
 
   // Touching or overlapping classes leave no visible straight segment
   const float distance = glm::distance(start, end);
@@ -114,10 +150,7 @@ void RelationView::drawRelation(size_t p_id_src, const model::Relation &p_relati
   }
 
   if (type == model::RelationType::USAGE) {
-    const ImVec2 size      = ImGui::CalcTextSize("<<use>>");
-    const glm::vec2 center = (start + end) / 2.0f;
-    const glm::vec2 offset = std::abs(direction.x) > std::abs(direction.y) ? glm::vec2(-size.x / 2, -size.y - 4) : glm::vec2(6, -size.y / 2);
-    draw.AddText(point(center + offset), connector, "<<use>>");
+    draw.AddText(point(usageLabel(start, end)), connector, "<<use>>");
   }
 }
 

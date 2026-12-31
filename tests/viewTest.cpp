@@ -234,15 +234,17 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
                                    { "handleRemoveAttribute", { uml_arg, context } },
                                    { "handleRemoveMethod", { uml_arg, context } },
                                    { "handleChangeAttributePosition", { uml_arg, context } },
-                                   { "handleChangeMethodPosition", { uml_arg, context } } });
-  const auto relation_view = box("RelationView", { 54, 86 }, 50, {}, { { "drawRelation", { source, relation_arg, uml_context } } });
-  const auto diagram       = box("ClassDiagramView", { 14, 62 }, 34,
-                                 { { "static constexpr size_t", "DOT_SPACING = 1" },
-                                   { "Vec2", "m_view_dim" },
-                                   { "Vec2", "m_view_pos" },
-                                   { "ClassView", "m_class_view" },
-                                   { "RelationView", "m_relation_view" } },
-                                 { { "drawDottedPattern" }, { "onViewUpdate", { position, { "Vec2", "p_new_dim" } } } });
+                                   { "handleChangeMethodPosition", { uml_arg, context } },
+                                   { "handleRemoveClass", { uml_arg, context } } });
+  const auto relation_view = box("RelationView", { 54, 88 }, 50, {}, { { "drawRelation", { source, relation_arg, uml_context } } });
+  const auto diagram =
+      box("ClassDiagramView", { 14, 62 }, 34,
+          { { "static constexpr size_t", "DOT_SPACING = 1" },
+            { "Vec2", "m_view_dim" },
+            { "Vec2", "m_view_pos" },
+            { "ClassView", "m_class_view" },
+            { "RelationView", "m_relation_view" } },
+          { { "drawDottedPattern" }, { "onViewUpdate", { position, { "Vec2", "p_new_dim" } } }, { "handleAddClass", { uml_arg, context } } });
 
   const auto gui            = box("GUI", { 19, 84 }, 24, { { "Controller", "m_controller" }, { "ClassDiagramView", "m_uml_view" } }, { { "draw" } });
   const auto private_access = model::MemberProtection::PRIVATE;

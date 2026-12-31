@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <implot.h>
+#include <ranges>
 
 namespace view {
 
@@ -70,17 +71,18 @@ void ClassDiagramView::draw(DrawContext &p_context) {
       m_class_view.handleAttributeChange(uml, p_context);
       m_class_view.handleDrag(uml, p_context);
 
-      // Leave member shortcuts to the focused diagram while no editor is active
+      // Leave shortcuts to the focused diagram while no editor is active
       if (ImGui::IsWindowFocused() && !io.WantTextInput && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
         if (ImGui::IsKeyPressed(ImGuiKey_Delete, false)) {
-          m_class_view.handleRemoveAttribute(uml, p_context);
-          m_class_view.handleRemoveMethod(uml, p_context);
+          m_class_view.handleRemoveClass(uml, p_context);
         } else if (io.KeyCtrl) {
           m_class_view.handleChangeAttributePosition(uml, p_context);
           m_class_view.handleChangeMethodPosition(uml, p_context);
         }
       }
 
+      // Finish picking existing items before adding a new one under the pointer
+      handleAddClass(uml, p_context);
       for (const auto &[id, source] : uml.getClasses()) {
         for (const auto &relation : source.getRelations()) {
           m_relation_view.drawRelation(id, relation, uml);
@@ -95,6 +97,52 @@ void ClassDiagramView::draw(DrawContext &p_context) {
   }
   ImPlot::PopStyleColor();
   ImPlot::PopStyleVar(2);
+}
+
+void ClassDiagramView::handleAddClass(model::UML &p_uml, DrawContext &p_context) {
+  if (!ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) || !ImGui::IsWindowHovered() || ImGui::GetIO().WantTextInput ||
+      ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
+    return;
+  }
+
+  // The plot clip rectangle excludes clicks outside the canvas
+  const auto &draw = *ImPlot::GetPlotDrawList();
+  if (!ImGui::IsMouseHoveringRect(draw.GetClipRectMin(), draw.GetClipRectMax())) {
+    return;
+  }
+  const auto classes = std::views::values(p_uml.getClasses());
+  for (const auto &value : classes) {
+    const auto [min, max] = detail::classBounds(value);
+    if (detail::overClassBounds(min, max)) {
+      return;
+    }
+    for (const auto &relation : value.getRelations()) {
+      const auto target = p_uml.getClass(relation.getDestination());
+      if (target && detail::overRelation(value, target->get(), relation.getType())) {
+        return;
+      }
+    }
+  }
+
+  const auto controller = p_context.getController();
+  if (!controller) {
+    return;
+  }
+  const auto id = controller->get().addClass(detail::unusedName(classes, "Class"));
+  if (!id) {
+    ImGui::SetTooltip("Could not add class");
+    return;
+  }
+
+  // Center the empty class on the pointer before snapping its origin to the grid
+  const auto mouse = ImPlot::GetPlotMousePos();
+  const auto half  = detail::classSize(model::Class(*id)) / 2.0f;
+  const glm::ivec2 position(std::round(mouse.x - half.x), std::round(mouse.y - half.y));
+  if (!controller->get().changeClassPos(*id, position)) {
+    ImGui::SetTooltip("Could not position class");
+    return;
+  }
+  p_uml = controller->get().getUML();
 }
 
 void ClassDiagramView::drawDottedPattern() {

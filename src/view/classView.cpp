@@ -53,10 +53,7 @@ static float contentHeight(const model::Class &p_class) {
   return std::ceil((TITLE_HEIGHT + 2 * COMPARTMENT_PADDING + ROW_HEIGHT * rows) / detail::PIXELS_PER_UNIT);
 }
 
-/**
- * @brief Resolve automatic dimensions in diagram units for drawing and alignment
- */
-static glm::vec2 classSize(const model::Class &p_class) {
+glm::vec2 detail::classSize(const model::Class &p_class) {
   glm::vec2 dim = p_class.getDimensions();
 
   // Round automatic dimensions up to whole grid units
@@ -70,10 +67,14 @@ static glm::vec2 classSize(const model::Class &p_class) {
 
 std::pair<glm::vec2, glm::vec2> detail::classBounds(const model::Class &p_class) {
   const glm::vec2 pos = p_class.getPos();
-  const glm::vec2 dim = classSize(p_class);
+  const glm::vec2 dim = detail::classSize(p_class);
   const ImVec2 min    = ImPlot::PlotToPixels(pos.x, pos.y);
   const ImVec2 max    = ImPlot::PlotToPixels(pos.x + dim.x, pos.y + dim.y);
   return { { min.x, min.y }, { max.x, max.y } };
+}
+
+bool detail::overClassBounds(glm::vec2 p_min, glm::vec2 p_max) {
+  return ImGui::IsMouseHoveringRect({ p_min.x - RESIZE_GRIP, p_min.y - RESIZE_GRIP }, { p_max.x + RESIZE_GRIP, p_max.y + RESIZE_GRIP });
 }
 
 /**
@@ -209,7 +210,7 @@ static void snapBounds(const model::UML &p_uml, size_t p_id, glm::vec2 &p_min, g
     }
 
     const glm::vec2 origin = other.getPos();
-    const glm::vec2 extent = classSize(other);
+    const glm::vec2 extent = detail::classSize(other);
     for (int axis = 0; axis < 2; ++axis) {
       if (!moving && p_side[axis] == 0) {
         continue;
@@ -327,17 +328,6 @@ static const model::Class *hoveredClass(const model::UML &p_uml, ClassTarget p_t
   return nullptr;
 }
 
-/**
- * @brief Choose the first unused default name, reusing gaps left by renamed or deleted rows
- */
-static std::string unusedName(const auto &p_declarations, const char *p_base) {
-  std::string name = p_base;
-  for (size_t suffix = 2; std::ranges::any_of(p_declarations, [&](const auto &p_item) { return p_item.getName() == name; }); ++suffix) {
-    name = p_base + std::to_string(suffix);
-  }
-  return name;
-}
-
 static constexpr const char *METHOD_POPUP    = "##method";
 static constexpr const char *ATTRIBUTE_POPUP = "##attribute";
 
@@ -352,7 +342,7 @@ void ClassView::handleAddAttribute(model::UML &p_uml, DrawContext &p_context) {
   }
   const auto *value     = hoveredClass(p_uml, ClassTarget::AddAttribute);
   const auto controller = p_context.getController();
-  if (value && controller && !controller->get().addAttribute(value->getID(), unusedName(value->getAttributes(), "attribute"))) {
+  if (value && controller && !controller->get().addAttribute(value->getID(), detail::unusedName(value->getAttributes(), "attribute"))) {
     ImGui::SetTooltip("Could not add attribute");
   }
 }
@@ -363,8 +353,53 @@ void ClassView::handleAddMethod(model::UML &p_uml, DrawContext &p_context) {
   }
   const auto *value     = hoveredClass(p_uml, ClassTarget::AddMethod);
   const auto controller = p_context.getController();
-  if (value && controller && !controller->get().addMethod(value->getID(), unusedName(value->getMethods(), "method"))) {
+  if (value && controller && !controller->get().addMethod(value->getID(), detail::unusedName(value->getMethods(), "method"))) {
     ImGui::SetTooltip("Could not add method");
+  }
+}
+
+void ClassView::handleRemoveClass(model::UML &p_uml, DrawContext &p_context) {
+  if (!m_modified_class || m_changed_title) {
+    return;
+  }
+
+  // Dispatch once so a new selection cannot be deleted by the same key press
+  if (m_changed_attribute) {
+    handleRemoveAttribute(p_uml, p_context);
+    return;
+  }
+  if (m_changed_method) {
+    handleRemoveMethod(p_uml, p_context);
+    return;
+  }
+
+  const auto controller = p_context.getController();
+  if (!controller || !controller->get().removeClass(*m_modified_class)) {
+    ImGui::SetTooltip("Could not remove class");
+    return;
+  }
+
+  p_uml.removeClass(*m_modified_class);
+  m_modified_class.reset();
+}
+
+/**
+ * @brief Select a row in display order, falling back to the last row after a deletion
+ */
+static void selectMemberRow(const model::Class &p_class, std::optional<size_t> &p_attribute, std::optional<size_t> &p_method, size_t p_row) {
+  const size_t attributes = p_class.getAttributes().size();
+  const size_t total      = attributes + p_class.getMethods().size();
+  p_attribute.reset();
+  p_method.reset();
+  if (total == 0) {
+    return;
+  }
+
+  const size_t row = std::min(p_row, total - 1);
+  if (row < attributes) {
+    p_attribute = row;
+  } else {
+    p_method = row - attributes;
   }
 }
 
@@ -381,10 +416,10 @@ void ClassView::handleRemoveAttribute(model::UML &p_uml, DrawContext &p_context)
     return;
   }
 
-  // Update this frame's layout and avoid selecting the row that moved up
+  // The next declaration moves into the vacated row, even across the separator
   auto &attributes = target->get().getAttributes();
   attributes.erase(attributes.begin() + *m_changed_attribute);
-  m_changed_attribute.reset();
+  selectMemberRow(target->get(), m_changed_attribute, m_changed_method, *m_changed_attribute);
 }
 
 void ClassView::handleRemoveMethod(model::UML &p_uml, DrawContext &p_context) {
@@ -403,7 +438,7 @@ void ClassView::handleRemoveMethod(model::UML &p_uml, DrawContext &p_context) {
   // Use the same index in the snapshot so other overloads remain visible
   auto &methods = target->get().getMethods();
   methods.erase(methods.begin() + *m_changed_method);
-  m_changed_method.reset();
+  selectMemberRow(target->get(), m_changed_attribute, m_changed_method, target->get().getAttributes().size() + *m_changed_method);
 }
 
 /**
@@ -477,7 +512,7 @@ void ClassView::handleDrag(model::UML &p_uml, DrawContext &p_context) {
   }
 
   glm::vec2 position = cursor - m_drag_offset;
-  glm::vec2 end      = position + classSize(*target);
+  glm::vec2 end      = position + detail::classSize(*target);
   snapBounds(p_uml, target->getID(), position, end);
   if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
     const auto controller = p_context.getController();
@@ -519,14 +554,7 @@ static void selectAdjacentMember(const model::Class &p_class, std::optional<size
     row = p_up ? row - 1 : row + 1;
   }
 
-  // Store the index relative to the selected compartment
-  if (row < attributes) {
-    p_attribute = row;
-    p_method.reset();
-  } else {
-    p_method = row - attributes;
-    p_attribute.reset();
-  }
+  selectMemberRow(p_class, p_attribute, p_method, row);
 }
 
 void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
@@ -575,7 +603,7 @@ void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
     const ImVec2 pointer = ImGui::GetMousePos();
     for (const auto &[id, value] : std::views::reverse(p_uml.getClasses())) {
       const auto [min, max] = detail::classBounds(value);
-      if (!ImGui::IsMouseHoveringRect({ min.x - RESIZE_GRIP, min.y - RESIZE_GRIP }, { max.x + RESIZE_GRIP, max.y + RESIZE_GRIP })) {
+      if (!detail::overClassBounds(min, max)) {
         continue;
       }
       if (classTarget(value, min, max) != ClassTarget::Body) {
@@ -589,7 +617,7 @@ void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
       }
 
       // Signed offsets from the center identify the moving edges, with zero for an untouched axis
-      glm::vec2 offset = cursor - glm::vec2(value.getPos()) - classSize(value) / 2.0f;
+      glm::vec2 offset = cursor - glm::vec2(value.getPos()) - detail::classSize(value) / 2.0f;
       for (int axis = 0; axis < 2; ++axis) {
         const float inset = std::min(RESIZE_GRIP, (max[axis] - min[axis]) / 4);
         if (pointer[axis] > min[axis] + inset && pointer[axis] < max[axis] - inset) {
@@ -622,7 +650,7 @@ void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
   m_font = detail::titleFont();
 
   // The snapshot still has the original size, including automatic dimensions
-  const glm::vec2 size    = classSize(*target);
+  const glm::vec2 size    = detail::classSize(*target);
   const glm::vec2 minimum = minimumSize(*target, *m_font);
   const glm::vec2 side    = glm::sign(m_resize_offset);
   glm::vec2 min           = target->getPos();
@@ -787,7 +815,7 @@ static void editMethod(controller::Controller &p_controller, size_t p_id, size_t
   ImGui::SameLine();
   ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - button);
   if (ImGui::Button("+", { button, button })) {
-    if (!p_controller.addParameter(p_id, p_index, unusedName(parameters, "param"))) {
+    if (!p_controller.addParameter(p_id, p_index, detail::unusedName(parameters, "param"))) {
       ImGui::CloseCurrentPopup();
     }
   }

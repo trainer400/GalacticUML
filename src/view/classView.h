@@ -3,6 +3,7 @@
 #include "drawContext.h"
 #include "model/uml.h"
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <utility>
@@ -24,9 +25,30 @@ inline constexpr float PIXELS_PER_UNIT = 16.0f;
 ImFont *titleFont();
 
 /**
+ * @brief Resolve automatic dimensions in diagram units for drawing and alignment
+ */
+glm::vec2 classSize(const model::Class &p_class);
+
+/**
  * @brief Project the corners shared by the class outline and its connectors
  */
 std::pair<glm::vec2, glm::vec2> classBounds(const model::Class &p_class);
+
+/**
+ * @brief Include the resize grips when testing the class bounds
+ */
+bool overClassBounds(glm::vec2 p_min, glm::vec2 p_max);
+
+/**
+ * @brief Choose the first unused default name, reusing gaps left by renamed or deleted rows
+ */
+inline std::string unusedName(const auto &p_declarations, const char *p_base) {
+  std::string name = p_base;
+  for (size_t suffix = 2; std::ranges::any_of(p_declarations, [&](const auto &p_item) { return p_item.getName() == name; }); ++suffix) {
+    name = p_base + std::to_string(suffix);
+  }
+  return name;
+}
 
 } // namespace detail
 
@@ -94,6 +116,11 @@ public:
    * @brief Move the selected method one row with Ctrl+Up or Ctrl+Down
    */
   void handleChangeMethodPosition(model::UML &p_uml, DrawContext &p_context);
+
+  /**
+   * @brief Remove the selected class or only its highlighted member
+   */
+  void handleRemoveClass(model::UML &p_uml, DrawContext &p_context);
 
 private:
   std::optional<size_t> m_changed_method;

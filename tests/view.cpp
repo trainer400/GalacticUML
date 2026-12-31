@@ -550,7 +550,7 @@ TEST_CASE_METHOD(DiagramFrame, "Plain arrows select declarations in order withou
     io.AddKeyEvent(ImGuiKey_Delete, false);
     draw();
     CHECK(controller.getUML().getClass(id)->getMethods().empty());
-    press(ImGuiKey_UpArrow, 36);
+    CHECK(highlighted(36));
   }
   SECTION("An empty attribute compartment is skipped") {
     REQUIRE(controller.removeAttribute(id, 0));
@@ -661,7 +661,83 @@ TEST_CASE_METHOD(DiagramFrame, "Ctrl and vertical arrows move the highlighted de
   CHECK(restored.getMethods()[0].getParamList().size() == 1);
 }
 
-TEST_CASE_METHOD(DiagramFrame, "Delete removes only the highlighted declaration and keeps the class selected") {
+TEST_CASE_METHOD(DiagramFrame, "Double clicking empty space centers a new class on the pointer") {
+  const float scale = GENERATE(0.5f, 1.0f, 1.25f);
+  diagram.onViewUpdate({ -10, -5 }, { 50 / scale, 37.5f / scale });
+  draw();
+
+  // The center of a 13-unit wide class lies halfway between grid lines
+  const ImVec2 center(184 * scale, 144 * scale);
+  click(center);
+  click(center);
+  const auto box = bounds();
+  CHECK((box.x + box.z) / 2 == Catch::Approx(center.x));
+  CHECK((box.y + box.w) / 2 == Catch::Approx(center.y));
+}
+
+TEST_CASE_METHOD(DiagramFrame, "New classes snap to the nearest grid position after centering") {
+  diagram.onViewUpdate({ -10, -5 }, { 25, 18.75f });
+  draw();
+  click({ 99, 60 });
+  CHECK(controller.getUML().getClasses().empty());
+  click({ 99, 60 });
+  auto classes = controller.getUML().getClasses();
+  REQUIRE(classes.size() == 1);
+  CHECK(classes.begin()->second.getPos() == glm::ivec2(-13, -6));
+  CHECK(classes.begin()->second.getName() == "Class");
+
+  click({ 552, 291 });
+  click({ 552, 291 });
+  classes = controller.getUML().getClasses();
+  REQUIRE(classes.size() == 2);
+  CHECK(classes.rbegin()->second.getPos() == glm::ivec2(1, 1));
+  CHECK(classes.rbegin()->second.getName() == "Class2");
+}
+
+TEST_CASE_METHOD(DiagramFrame, "Double clicking a class, grip or relation never creates a class") {
+  const size_t a = controller.addClass("Source").value();
+  const size_t b = controller.addClass("Target").value();
+  REQUIRE(controller.changeClassPos(a, { 0, 6 }));
+  REQUIRE(controller.changeClassPos(b, { 24, 6 }));
+  REQUIRE(controller.addRelation(a, b, model::RelationType::USAGE));
+  REQUIRE(controller.addRelation(a, a, model::RelationType::DEPENDENCY));
+  draw();
+
+  // Class body, resize grip, usage connector, label and self-relation
+  for (const ImVec2 pos : { ImVec2(60, 140), ImVec2(211, 170), ImVec2(300, 144), ImVec2(296, 132), ImVec2(180, 64) }) {
+    CAPTURE(pos.x, pos.y);
+    click(pos);
+    click(pos);
+    REQUIRE(controller.getUML().getClasses().size() == 2);
+  }
+}
+
+TEST_CASE_METHOD(DiagramFrame, "Delete removes the selected class and its relations only when no declaration is selected") {
+  const size_t a = controller.addClass("Source").value();
+  const size_t b = controller.addClass("Target").value();
+  REQUIRE(controller.changeClassPos(b, { 24, 0 }));
+  REQUIRE(controller.addAttribute(a, "x"));
+  REQUIRE(controller.addMethod(a, "move"));
+  REQUIRE(controller.addRelation(b, a, model::RelationType::GENERALIZATION));
+  draw();
+  auto &io = ImGui::GetIO();
+  io.AddKeyEvent(ImGuiKey_Delete, true);
+  draw();
+  io.AddKeyEvent(ImGuiKey_Delete, false);
+  draw();
+  REQUIRE(controller.getUML().getClasses().size() == 2);
+
+  // The first click on a declaration selects the class alone
+  click({ 60, 48 });
+  io.AddKeyEvent(ImGuiKey_Delete, true);
+  draw();
+  const auto uml = controller.getUML();
+  CHECK_FALSE(uml.getClass(a));
+  REQUIRE(uml.getClass(b));
+  CHECK(uml.getClass(b)->get().getRelations().empty());
+}
+
+TEST_CASE_METHOD(DiagramFrame, "Delete follows declarations in display order before removing an empty class") {
   const size_t id = controller.addClass("Point").value();
   REQUIRE(controller.addAttribute(id, "x"));
   REQUIRE(controller.addAttribute(id, "y"));
@@ -678,37 +754,42 @@ TEST_CASE_METHOD(DiagramFrame, "Delete removes only the highlighted declaration 
     draw();
   };
 
-  // The first click selects the class alone
-  click({ 60, 48 });
-  pressDelete();
-  auto value = controller.getUML().getClass(id);
-  REQUIRE(value);
-  REQUIRE(value->getAttributes().size() == 2);
-  REQUIRE(value->getMethods().size() == 2);
-
-  // The next attribute moves up without inheriting the highlight
+  // The next attribute moves up and inherits the highlight
+  click({ 60, 16 });
   click({ 90, 48 });
   REQUIRE(highlighted(36));
   pressDelete();
-  CHECK_FALSE(highlighted(36));
-  pressDelete();
-  value = controller.getUML().getClass(id);
+  CHECK(highlighted(36));
+  auto value = controller.getUML().getClass(id);
   REQUIRE(value);
   REQUIRE(value->getAttributes().size() == 1);
   CHECK(value->getAttributes()[0].getName() == "y");
   REQUIRE(value->getMethods().size() == 2);
 
-  // One click now selects the first overload in the same class
-  click({ 60, 80 });
+  // Crossing the separator must not remove the newly selected overload
+  pressDelete();
   REQUIRE(highlighted(68));
   pressDelete();
-  CHECK_FALSE(highlighted(68));
+  REQUIRE(highlighted(68));
   value = controller.getUML().getClass(id);
   REQUIRE(value);
   REQUIRE(value->getMethods().size() == 1);
   REQUIRE(value->getMethods()[0].getParamList().size() == 1);
   CHECK(value->getMethods()[0].getParamList()[0].getName() == "offset");
-  CHECK(value->getAttributes().size() == 1);
+  CHECK(value->getAttributes().empty());
+
+  // Holding Delete on the final member leaves the empty class selected
+  io.AddKeyEvent(ImGuiKey_Delete, true);
+  draw();
+  io.DeltaTime = 0.5f;
+  CHECK_FALSE(highlighted(68));
+  io.AddKeyEvent(ImGuiKey_Delete, false);
+  draw();
+  value = controller.getUML().getClass(id);
+  REQUIRE(value);
+  CHECK(value->getMethods().empty());
+  pressDelete();
+  CHECK_FALSE(controller.getUML().getClass(id));
 }
 
 TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits only that method") {

@@ -26,6 +26,11 @@ public:
    */
   void onViewUpdate(glm::vec2 p_new_pos, glm::vec2 p_new_dim);
 
+  /**
+   * @brief Create a class where the user double-clicks an empty part of the diagram
+   */
+  void handleAddClass(model::UML &p_uml, DrawContext &p_context);
+
 private:
   static constexpr size_t DOT_SPACING = 1;
   glm::vec2 m_view_dim{ 0.0f };
