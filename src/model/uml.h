@@ -1,6 +1,7 @@
 #pragma once
 
 #include "class.h"
+#include "serializable.h"
 
 #include <cstddef>
 #include <functional>
@@ -13,7 +14,7 @@ namespace model {
 /**
  * @brief A named UML diagram containing classes indexed by ID
  */
-class UML {
+class UML : public Serializable {
 public:
   /**
    * @brief Get the diagram name
@@ -72,6 +73,19 @@ public:
   const std::map<size_t, Class> &getClasses() const &;
   std::map<size_t, Class> getClasses() &&;
   std::map<size_t, Class> getClasses() const && = delete;
+
+  /**
+   * @brief Serialize the diagram to JSON
+   */
+  std::string toJSON() const override;
+
+  /**
+   * @brief Restore a diagram from JSON
+   *
+   * @param p_json JSON document to read
+   * @return The restored object or @c std::nullopt for invalid input
+   */
+  static std::optional<UML> createFromJSON(std::string &p_json);
 
 private:
   std::string m_name;

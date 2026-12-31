@@ -1,15 +1,18 @@
 #pragma once
 
 #include "relationType.h"
+#include "serializable.h"
 
 #include <cstddef>
+#include <optional>
+#include <string>
 
 namespace model {
 
 /**
  * @brief A relation from the owning class to a destination class
  */
-class Relation {
+class Relation : public Serializable {
 public:
   /**
    * @brief Create a generalization with destination ID zero
@@ -52,6 +55,19 @@ public:
    * @param p_new_type New relation type
    */
   void setType(RelationType p_new_type);
+
+  /**
+   * @brief Serialize the relation to JSON
+   */
+  std::string toJSON() const override;
+
+  /**
+   * @brief Restore a relation from JSON
+   *
+   * @param p_json JSON document to read
+   * @return The restored object or @c std::nullopt for invalid input
+   */
+  static std::optional<Relation> createFromJSON(std::string &p_json);
 
 private:
   size_t m_relation_id;

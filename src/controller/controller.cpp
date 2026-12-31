@@ -1,6 +1,10 @@
 #include "controller.h"
 
 #include <algorithm>
+#include <json.hpp>
+#include <limits>
+#include <set>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -111,7 +115,7 @@ bool Controller::editParameters(size_t p_id, size_t p_method_idx, auto p_edit) {
 
 std::optional<size_t> Controller::addClass(std::string p_new_class_name) {
   std::lock_guard l(m_mutex);
-  if (classNameTaken(m_uml_diagram, p_new_class_name)) {
+  if (m_class_id_counter == std::numeric_limits<size_t>::max() || classNameTaken(m_uml_diagram, p_new_class_name)) {
     return std::nullopt;
   }
 
@@ -264,7 +268,7 @@ bool Controller::setParameterConst(size_t p_id, size_t p_method_idx, size_t p_pa
 
 bool Controller::addRelation(size_t p_from_id, size_t p_to_id, model::RelationType p_type) {
   return editClass(p_from_id, [&](model::Class &p_class) {
-    if (!m_uml_diagram.getClass(p_to_id)) {
+    if (m_relation_id_counter == std::numeric_limits<size_t>::max() || !m_uml_diagram.getClass(p_to_id)) {
       return Edit::Rejected;
     }
 
@@ -292,6 +296,75 @@ bool Controller::changeRelationType(size_t p_from_id, size_t p_to_id, model::Rel
     }
     return setValue(*found, &model::Relation::getType, &model::Relation::setType, p_new_type);
   });
+}
+
+static bool uniqueNames(const auto &p_variables) {
+  std::set<std::string> names;
+  for (const auto &variable : p_variables) {
+    if (!names.insert(variable.getName()).second) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static std::optional<std::string> serialize(const model::UML &p_diagram) {
+  try {
+    return p_diagram.toJSON();
+  } catch (const nlohmann::json::exception &) {
+    return std::nullopt;
+  } catch (const std::out_of_range &) {
+    return std::nullopt;
+  }
+}
+
+bool Controller::createUMLFromJSON(std::string &p_json) {
+  auto diagram = model::UML::createFromJSON(p_json);
+  if (!diagram) {
+    return false;
+  }
+
+  // Validate controller-specific uniqueness rules and recover both ID counters
+  std::set<std::string> class_names;
+  std::set<size_t> relation_ids;
+  size_t next_class    = 0;
+  size_t next_relation = 0;
+  for (const auto &[id, value] : diagram->getClasses()) {
+    if (id == std::numeric_limits<size_t>::max() || !class_names.insert(value.getName()).second || !uniqueNames(value.getAttributes())) {
+      return false;
+    }
+    next_class = id + 1;
+    for (const auto &method : value.getMethods()) {
+      if (!uniqueNames(method.getParamList())) {
+        return false;
+      }
+    }
+    for (const auto &relation : value.getRelations()) {
+      if (relation.getID() == std::numeric_limits<size_t>::max() || !relation_ids.insert(relation.getID()).second) {
+        return false;
+      }
+      next_relation = std::max(next_relation, relation.getID() + 1);
+    }
+  }
+
+  // Keep the counters and pending edits when reloading the same diagram
+  std::lock_guard l(m_mutex);
+  if (m_uml_diagram.getClasses().size() == diagram->getClasses().size() && m_uml_diagram.getName() == diagram->getName()) {
+    const auto current = serialize(m_uml_diagram);
+    if (current && (*current == p_json || *current == diagram->toJSON())) {
+      return true;
+    }
+  }
+  m_uml_diagram         = std::move(*diagram);
+  m_class_id_counter    = next_class;
+  m_relation_id_counter = next_relation;
+  m_changed             = true;
+  return true;
+}
+
+std::optional<std::string> Controller::exportUMLJSON() const {
+  std::lock_guard l(m_mutex);
+  return serialize(m_uml_diagram);
 }
 
 } // namespace controller

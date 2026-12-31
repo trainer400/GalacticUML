@@ -29,6 +29,7 @@ set(GALACTICUML_MODEL
     src/model/method.cpp
     src/model/parameter.cpp
     src/model/relation.cpp
+    src/model/serialization.cpp
     src/model/uml.cpp
     src/model/variable.cpp
 )
@@ -84,6 +85,7 @@ target_link_libraries(GalacticUML-view-test PRIVATE view)
 set(CATCH_TESTS
     tests/controller.cpp
     tests/model.cpp
+    tests/serialization.cpp
     tests/uml.cpp
     tests/view.cpp
 )

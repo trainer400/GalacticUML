@@ -2,6 +2,7 @@
 
 #include "memberProtection.h"
 #include "parameter.h"
+#include "serializable.h"
 
 #include <optional>
 #include <string>
@@ -12,7 +13,7 @@ namespace model {
 /**
  * @brief A method declaration with an ordered parameter list and optional access level
  */
-class Method {
+class Method : public Serializable {
 public:
   /**
    * @brief Create a non-static method with no specified access level
@@ -96,6 +97,19 @@ public:
    * @brief Leave the access level unspecified
    */
   void clearProtection();
+
+  /**
+   * @brief Serialize the method to JSON
+   */
+  std::string toJSON() const override;
+
+  /**
+   * @brief Restore a method from JSON
+   *
+   * @param p_json JSON document to read
+   * @return The restored object or @c std::nullopt for invalid input
+   */
+  static std::optional<Method> createFromJSON(std::string &p_json);
 
 private:
   std::string m_name;

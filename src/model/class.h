@@ -3,6 +3,7 @@
 #include "attribute.h"
 #include "method.h"
 #include "relation.h"
+#include "serializable.h"
 
 #include <cstddef>
 #include <functional>
@@ -16,7 +17,7 @@ namespace model {
 /**
  * @brief A UML class, its members and its placement in the diagram
  */
-class Class {
+class Class : public Serializable {
 public:
   /**
    * @brief Create an empty class at the origin with zero dimensions
@@ -193,6 +194,19 @@ public:
    * @param p_relation_id ID of the relation to remove
    */
   void removeRelation(size_t p_relation_id);
+
+  /**
+   * @brief Serialize the class to JSON
+   */
+  std::string toJSON() const override;
+
+  /**
+   * @brief Restore a class from JSON
+   *
+   * @param p_json JSON document to read
+   * @return The restored object or @c std::nullopt for invalid input
+   */
+  static std::optional<Class> createFromJSON(std::string &p_json);
 
 private:
   size_t m_id;

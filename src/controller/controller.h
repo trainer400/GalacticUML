@@ -278,6 +278,21 @@ public:
    */
   bool changeRelationType(size_t p_from_id, size_t p_to_id, model::RelationType p_new_type);
 
+  /**
+   * @brief Replace the diagram only after validating the entire document
+   *
+   * @param p_json JSON document to import
+   * @return True on success or false with the controller unchanged on failure
+   */
+  bool createUMLFromJSON(std::string &p_json);
+
+  /**
+   * @brief Export the diagram without clearing the change flag
+   *
+   * @return A JSON document or @c std::nullopt if serialization fails
+   */
+  std::optional<std::string> exportUMLJSON() const;
+
 private:
   mutable std::mutex m_mutex;
   model::UML m_uml_diagram;
