@@ -312,8 +312,8 @@ static ClassTarget classTarget(const model::Class &p_class, glm::vec2 p_min, glm
 /**
  * @brief Pick the last class drawn under the pointer, even when it obscures another class
  */
-static const model::Class *hoveredClass(const model::UML &p_uml, ClassTarget p_target = ClassTarget::Body) {
-  if (ImGui::IsWindowHovered()) {
+static const model::Class *hoveredClass(const model::UML &p_uml, ClassTarget p_target = ClassTarget::Body, ImGuiHoveredFlags p_flags = 0) {
+  if (ImGui::IsWindowHovered(p_flags)) {
     for (const auto &[id, value] : std::views::reverse(p_uml.getClasses())) {
       const auto [min, max] = detail::classBounds(value);
       if (ImGui::IsMouseHoveringRect({ min.x, min.y }, { max.x, max.y })) {
@@ -335,8 +335,16 @@ static std::string unusedName(const auto &p_declarations, const char *p_base) {
   return name;
 }
 
+static constexpr const char *METHOD_POPUP    = "##method";
+static constexpr const char *ATTRIBUTE_POPUP = "##attribute";
+
+/**
+ * @brief A selected declaration only blocks other interactions while its settings are open
+ */
+static bool memberEditorOpen() { return ImGui::IsPopupOpen(METHOD_POPUP) || ImGui::IsPopupOpen(ATTRIBUTE_POPUP); }
+
 void ClassView::handleAddAttribute(model::UML &p_uml, DrawContext &p_context) {
-  if (m_changed_title || m_changed_attribute || m_changed_method || !ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+  if (m_changed_title || memberEditorOpen() || !ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
     return;
   }
   const auto *value     = hoveredClass(p_uml, ClassTarget::AddAttribute);
@@ -347,7 +355,7 @@ void ClassView::handleAddAttribute(model::UML &p_uml, DrawContext &p_context) {
 }
 
 void ClassView::handleAddMethod(model::UML &p_uml, DrawContext &p_context) {
-  if (m_changed_title || m_changed_attribute || m_changed_method || !ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+  if (m_changed_title || memberEditorOpen() || !ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
     return;
   }
   const auto *value     = hoveredClass(p_uml, ClassTarget::AddMethod);
@@ -358,7 +366,7 @@ void ClassView::handleAddMethod(model::UML &p_uml, DrawContext &p_context) {
 }
 
 void ClassView::handleDrag(model::UML &p_uml, DrawContext &p_context) {
-  if (m_changed_title || m_changed_method || m_changed_attribute || (m_modified_class && m_resize_offset != glm::vec2(0))) {
+  if (m_changed_title || (m_modified_class && (memberEditorOpen() || m_resize_offset != glm::vec2(0)))) {
     return;
   }
 
@@ -367,7 +375,8 @@ void ClassView::handleDrag(model::UML &p_uml, DrawContext &p_context) {
   const glm::vec2 cursor(mouse.x, mouse.y);
   if (!m_modified_class) {
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-      if (const auto *value = hoveredClass(p_uml)) {
+      // A click outside the settings popup can select another declaration immediately
+      if (const auto *value = hoveredClass(p_uml, ClassTarget::Body, ImGuiHoveredFlags_AllowWhenBlockedByPopup)) {
         m_modified_class = value->getID();
         m_resize_offset  = glm::vec2(0);
         m_drag_offset    = cursor - glm::vec2(value->getPos());
@@ -405,16 +414,20 @@ static void resizeCursor(glm::vec2 p_offset) {
 }
 
 void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
-  if (m_changed_title || m_changed_method || m_changed_attribute) {
+  constexpr auto button   = ImGuiMouseButton_Left;
+  const bool pressed      = ImGui::IsMouseClicked(button);
+  const bool canvas_click = pressed && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup);
+  if (m_changed_title || (memberEditorOpen() && !canvas_click)) {
     return;
   }
 
   // A new press picks an edge first, then handleDrag checks the interior
-  constexpr auto button = ImGuiMouseButton_Left;
-  const bool active     = ImGui::IsMouseDown(button) || ImGui::IsMouseReleased(button);
-  if (ImGui::IsMouseClicked(button) || ImGui::IsKeyPressed(ImGuiKey_Escape) || (active && !ImGui::IsMousePosValid()) ||
+  const bool active = ImGui::IsMouseDown(button) || ImGui::IsMouseReleased(button);
+  if (pressed || ImGui::IsKeyPressed(ImGuiKey_Escape) || (active && !ImGui::IsMousePosValid()) ||
       (m_modified_class && !p_uml.getClasses().contains(*m_modified_class))) {
     m_modified_class.reset();
+    m_changed_method.reset();
+    m_changed_attribute.reset();
   }
 
   const ImPlotPoint mouse = ImPlot::GetPlotMousePos();
@@ -695,36 +708,41 @@ static void positionMemberEditor(const model::Class &p_class, size_t p_index, bo
 }
 
 /**
- * @brief Select a visible member row and keep the class reserved until its popup closes
+ * @brief Select a row on the first click and open its settings on the second
  */
-static void
-handleMemberChange(model::UML &p_uml, DrawContext &p_context, std::optional<size_t> &p_class_id, std::optional<size_t> &p_index, bool p_methods) {
-  const char *popup = p_methods ? "##method" : "##attribute";
+static void handleMemberChange(model::UML &p_uml, DrawContext &p_context, size_t p_class_id, std::optional<size_t> &p_index, bool p_methods) {
+  if (!p_index && !ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    return;
+  }
+
+  const char *popup = p_methods ? METHOD_POPUP : ATTRIBUTE_POPUP;
+  const auto target = p_uml.getClass(p_class_id);
   const auto count  = [p_methods](const model::Class &p_class) { return p_methods ? p_class.getMethods().size() : p_class.getAttributes().size(); };
-  if (!p_index) {
+  if (!p_index && target) {
+    const auto &value = target->get();
+    // Exclude the padding on either side of the member rows
+    const float scale = classScale();
+    const float top   = rowsTop(value, detail::classBounds(value).first.y, scale, p_methods);
+    const float row   = (ImGui::GetMousePos().y - top) / (ROW_HEIGHT * scale);
+    if (row < 0 || row >= count(value)) {
+      return;
+    }
+    p_index = static_cast<size_t>(row);
     if (!ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
       return;
     }
-    const auto *value = hoveredClass(p_uml);
-    if (!value) {
-      return;
-    }
-
-    // Exclude the padding on either side of the member rows
-    const float scale = classScale();
-    const float top   = rowsTop(*value, detail::classBounds(*value).first.y, scale, p_methods);
-    const float row   = (ImGui::GetMousePos().y - top) / (ROW_HEIGHT * scale);
-    if (row < 0 || row >= count(*value)) {
-      return;
-    }
-    p_class_id = value->getID();
-    p_index    = static_cast<size_t>(row);
     ImGui::OpenPopup(popup);
   }
 
-  const auto target     = p_uml.getClass(*p_class_id);
+  // The selected row may disappear between snapshots
+  if (!target || *p_index >= count(target->get())) {
+    p_index.reset();
+  }
+  if (!ImGui::IsPopupOpen(popup)) {
+    return;
+  }
   const auto controller = p_context.getController();
-  if (target) {
+  if (p_index) {
     positionMemberEditor(target->get(), *p_index, p_methods);
   }
 
@@ -732,33 +750,28 @@ handleMemberChange(model::UML &p_uml, DrawContext &p_context, std::optional<size
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 10, 10 });
   ImGui::SetNextWindowBgAlpha(1.0f);
   if (ImGui::BeginPopup(popup)) {
-    if (!target || !controller || *p_index >= count(target->get())) {
+    // Let the popup consume Escape before the next press clears the selection
+    if (!p_index || !controller || ImGui::Shortcut(ImGuiKey_Escape)) {
       ImGui::CloseCurrentPopup();
     } else if (p_methods) {
-      editMethod(controller->get(), *p_class_id, *p_index, target->get().getMethods()[*p_index]);
+      editMethod(controller->get(), p_class_id, *p_index, target->get().getMethods()[*p_index]);
     } else {
-      editAttribute(controller->get(), *p_class_id, *p_index, target->get().getAttributes()[*p_index]);
+      editAttribute(controller->get(), p_class_id, *p_index, target->get().getAttributes()[*p_index]);
     }
     ImGui::EndPopup();
   }
   ImGui::PopStyleVar();
-
-  // Release the class on dismissal or if the selected member disappeared
-  if (!ImGui::IsPopupOpen(popup)) {
-    p_index.reset();
-    p_class_id.reset();
-  }
 }
 
 void ClassView::handleMethodChange(model::UML &p_uml, DrawContext &p_context) {
-  if (!m_changed_title && !m_changed_attribute) {
-    handleMemberChange(p_uml, p_context, m_modified_class, m_changed_method, true);
+  if (m_modified_class && m_resize_offset == glm::vec2(0) && !m_changed_title && !m_changed_attribute) {
+    handleMemberChange(p_uml, p_context, *m_modified_class, m_changed_method, true);
   }
 }
 
 void ClassView::handleAttributeChange(model::UML &p_uml, DrawContext &p_context) {
-  if (!m_changed_title && !m_changed_method) {
-    handleMemberChange(p_uml, p_context, m_modified_class, m_changed_attribute, false);
+  if (m_modified_class && m_resize_offset == glm::vec2(0) && !m_changed_title && !m_changed_method) {
+    handleMemberChange(p_uml, p_context, *m_modified_class, m_changed_attribute, false);
   }
 }
 
@@ -770,7 +783,7 @@ void ClassView::handleTitleChange(model::UML &p_uml, DrawContext &p_context) {
     }
     return;
   }
-  if (m_changed_method || m_changed_attribute || !ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) || !p_context.getController()) {
+  if (memberEditorOpen() || !ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) || !p_context.getController()) {
     return;
   }
 
@@ -778,7 +791,9 @@ void ClassView::handleTitleChange(model::UML &p_uml, DrawContext &p_context) {
   const auto *value = hoveredClass(p_uml);
   if (value && ImGui::GetMousePos().y < detail::classBounds(*value).first.y + TITLE_HEIGHT * classScale()) {
     m_modified_class = value->getID();
-    m_changed_title  = value->getName();
+    m_changed_method.reset();
+    m_changed_attribute.reset();
+    m_changed_title = value->getName();
   }
 }
 
@@ -901,8 +916,7 @@ void ClassView::drawClass(model::Class p_class, model::UML &p_uml, DrawContext &
   }
 
   // Highlight only the selected declaration, behind its text
-  const bool editing = m_changed_method || m_changed_attribute;
-  if (selected && editing) {
+  if (selected && (m_changed_method || m_changed_attribute)) {
     const float top = m_changed_method ? methods_top + *m_changed_method * row : attributes_top + *m_changed_attribute * row;
     draw->AddRectFilled({ min.x, top }, { max.x, top + row }, IM_COL32(255, 218, 147, 255));
   }
@@ -925,6 +939,7 @@ void ClassView::drawClass(model::Class p_class, model::UML &p_uml, DrawContext &
   draw->Flags = flags;
 
   // Reveal each button one radius before the pointer reaches its clickable edge
+  const bool editing = memberEditorOpen();
   if (p_context.getController() && !editing && !m_changed_title && ImGui::IsWindowHovered()) {
     const float radius = buttonRadius(max.x - min.x, scale);
     const auto button  = [&](float p_y, ClassTarget p_target) {

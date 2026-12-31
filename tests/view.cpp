@@ -72,6 +72,20 @@ struct DiagramFrame {
   }
 
   /**
+   * @brief Check that only the expected row has the settings highlight
+   */
+  bool highlighted(float p_top, float p_height = 24) {
+    int vertices = 0;
+    for (const auto &vertex : draw().VtxBuffer) {
+      if (vertex.col == IM_COL32(255, 218, 147, 255)) {
+        CHECK((vertex.pos.y == p_top || vertex.pos.y == p_top + p_height));
+        ++vertices;
+      }
+    }
+    return vertices == 4;
+  }
+
+  /**
    * @brief Locate the controls without depending on the popup position or font size
    */
   std::vector<ImVec2> controls(ImGuiCol p_color) {
@@ -427,6 +441,57 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking the topmost class title edits a 
   CHECK(controller.getUML().getClass(bottom)->getName() == "Point");
 }
 
+TEST_CASE_METHOD(DiagramFrame, "A click selects one declaration without opening its settings") {
+  const size_t id = controller.addClass("Point").value();
+  REQUIRE(controller.addAttribute(id, "x"));
+  REQUIRE(controller.addMethod(id, "move"));
+  draw();
+  const int initial = ImGui::GetDrawData()->CmdListsCount;
+  click({ 60, 48 });
+  REQUIRE(highlighted(36));
+  click({ 60, 80 });
+  REQUIRE(highlighted(68));
+  CHECK(ImGui::GetDrawData()->CmdListsCount == initial);
+  CHECK_FALSE(controller.changedFromLastGet());
+
+  SECTION("Clicking empty space clears the row") {
+    click({ 700, 500 });
+    CHECK_FALSE(highlighted(68));
+  }
+  SECTION("Adding an attribute remains available") {
+    click({ 192, 32 });
+    CHECK(controller.getUML().getClass(id)->getAttributes().size() == 2);
+    CHECK_FALSE(highlighted(68));
+  }
+  SECTION("Removing the selected row clears it before the index is reused") {
+    REQUIRE(controller.removeMethod(id, 0));
+    CHECK_FALSE(highlighted(68));
+    REQUIRE(controller.addMethod(id, "draw"));
+    CHECK_FALSE(highlighted(68));
+  }
+  SECTION("Resizing takes priority over a declaration at the edge") {
+    auto &io = ImGui::GetIO();
+    io.AddMousePosEvent(207, 80);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    draw();
+    io.AddMousePosEvent(239, 80);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    CHECK_FALSE(highlighted(68));
+    CHECK(controller.getUML().getClass(id)->getDimensions().x == 15);
+  }
+  SECTION("Dragging from the declaration moves the class") {
+    auto &io = ImGui::GetIO();
+    io.AddMousePosEvent(90, 80);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    draw();
+    io.AddMousePosEvent(122, 96);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    draw();
+    CHECK(controller.getUML().getClass(id)->getPos() == glm::ivec2(2, 1));
+    CHECK(highlighted(84));
+  }
+}
+
 TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits only that method") {
   const size_t id = controller.addClass("Point").value();
   REQUIRE(controller.addMethod(id, "move"));
@@ -435,20 +500,12 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits
   draw();
 
   // The second row occupies pixels 92 to 116 at the default zoom
-  const auto highlighted = [&]() {
-    int vertices = 0;
-    for (const auto &vertex : draw().VtxBuffer) {
-      if (vertex.col == IM_COL32(255, 218, 147, 255)) {
-        CHECK((vertex.pos.y == 92 || vertex.pos.y == 116));
-        ++vertices;
-      }
-    }
-    return vertices == 4;
-  };
+  const int initial = ImGui::GetDrawData()->CmdListsCount;
   click({ 60, 103 });
-  CHECK_FALSE(highlighted());
+  REQUIRE(highlighted(92));
+  CHECK(ImGui::GetDrawData()->CmdListsCount == initial);
   click({ 60, 103 });
-  REQUIRE(highlighted());
+  REQUIRE(highlighted(92));
   REQUIRE_FALSE(controller.changedFromLastGet());
 
   SECTION("Each field updates the controller") {
@@ -513,7 +570,7 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits
     CHECK_FALSE(value->getMethods()[0].getProtection());
     CHECK(value->getMethods()[1].getProtection() == model::MemberProtection::PUBLIC);
     CHECK_FALSE(value->getMethods()[1].isStatic());
-    CHECK(highlighted());
+    CHECK(highlighted(92));
   }
   SECTION("The add button appends unique parameters and each minus removes its own row") {
     // The combo arrow precedes the add and remove buttons
@@ -541,15 +598,41 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits
     REQUIRE(remaining.size() == 2);
     CHECK(remaining[0].getName() == "x");
     CHECK(remaining[1].getName() == "param2");
-    CHECK(highlighted());
+    CHECK(highlighted(92));
+  }
+  SECTION("Escape closes settings before clearing the row") {
+    auto &io = ImGui::GetIO();
+    io.AddKeyEvent(ImGuiKey_Escape, true);
+    draw();
+    io.AddKeyEvent(ImGuiKey_Escape, false);
+    CHECK(highlighted(92));
+    CHECK(ImGui::GetDrawData()->CmdListsCount == initial);
+    io.AddKeyEvent(ImGuiKey_Escape, true);
+    CHECK_FALSE(highlighted(92));
+  }
+  SECTION("Clicking a visible row outside the popup transfers the selection") {
+    click({ 60, 80 });
+    CHECK(highlighted(68));
+    CHECK(ImGui::GetDrawData()->CmdListsCount == initial);
+  }
+  SECTION("Removing the class dismisses its editor") {
+    REQUIRE(controller.removeClass(id));
+    draw();
+    draw();
+    CHECK(ImGui::GetDrawData()->CmdListsCount == initial);
+    const auto next = controller.addClass("Next").value();
+    REQUIRE(controller.addAttribute(next, "x"));
+    draw();
+    click({ 60, 48 });
+    CHECK(highlighted(36));
   }
   SECTION("Removing the selected method closes the editor") {
     REQUIRE(controller.removeMethod(id, 1));
-    CHECK_FALSE(highlighted());
+    CHECK_FALSE(highlighted(92));
   }
   SECTION("Dismissing the editor releases the class for dragging") {
     click({ 750, 550 });
-    CHECK_FALSE(highlighted());
+    CHECK_FALSE(highlighted(92));
     auto &io = ImGui::GetIO();
     io.AddMousePosEvent(40, 20);
     io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
@@ -571,16 +654,10 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an attribute highlights and edit
 
   // The second attribute occupies pixels 60 to 84
   click({ 60, 69 });
+  REQUIRE(highlighted(60));
   CHECK(ImGui::GetDrawData()->CmdListsCount == initial);
   click({ 60, 69 });
-  int highlighted = 0;
-  for (const auto &vertex : draw().VtxBuffer) {
-    if (vertex.col == IM_COL32(255, 218, 147, 255)) {
-      CHECK((vertex.pos.y == 60 || vertex.pos.y == 84));
-      ++highlighted;
-    }
-  }
-  REQUIRE(highlighted == 4);
+  REQUIRE(highlighted(60));
   REQUIRE_FALSE(controller.changedFromLastGet());
   const auto fields = controls(ImGuiCol_FrameBg);
   REQUIRE(fields.size() == 3);
@@ -668,6 +745,7 @@ TEST_CASE_METHOD(DiagramFrame, "Member selection respects zoom and overlapping c
   draw();
   CHECK(ImGui::GetDrawData()->CmdListsCount == initial);
   CHECK(ImGui::GetMouseCursor() == ImGuiMouseCursor_ResizeEW);
+  CHECK(highlighted(536, 48));
 }
 
 TEST_CASE_METHOD(DiagramFrame, "A diagram renders each relation type between the closest class edges") {
