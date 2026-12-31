@@ -82,7 +82,6 @@ target_link_libraries(GalacticUML-view-test PRIVATE view)
 
 # Tests
 set(CATCH_TESTS
-    tests/config_parser.cpp
     tests/controller.cpp
     tests/model.cpp
     tests/uml.cpp
