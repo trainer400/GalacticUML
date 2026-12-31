@@ -65,6 +65,16 @@ public:
    */
   void handleTitleChange(model::UML &p_uml, DrawContext &p_context);
 
+  /**
+   * @brief Append an attribute when its separator button is clicked
+   */
+  void handleAddAttribute(model::UML &p_uml, DrawContext &p_context);
+
+  /**
+   * @brief Append a method when its separator button is clicked
+   */
+  void handleAddMethod(model::UML &p_uml, DrawContext &p_context);
+
 private:
   std::optional<size_t> m_changed_method;
   std::optional<size_t> m_changed_attribute;

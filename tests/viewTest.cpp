@@ -226,7 +226,9 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
                                    { "handleResize", { uml_arg, context } },
                                    { "handleMethodChange", { uml_arg, context } },
                                    { "handleAttributeChange", { uml_arg, context } },
-                                   { "handleTitleChange", { uml_arg, context } } });
+                                   { "handleTitleChange", { uml_arg, context } },
+                                   { "handleAddAttribute", { uml_arg, context } },
+                                   { "handleAddMethod", { uml_arg, context } } });
   const auto relation_view = box("RelationView", { 54, 80 }, 50, {}, { { "drawRelation", { source, relation_arg, uml_context } } });
   const auto diagram       = box("ClassDiagramView", { 14, 62 }, 34,
                                  { { "static constexpr size_t", "DOT_SPACING = 1" },

@@ -211,6 +211,113 @@ TEST_CASE_METHOD(DiagramFrame, "Automatic class height includes every declaratio
   CHECK(box.w - box.y == 32 + 2 * 8 + 4 * 24);
 }
 
+TEST_CASE_METHOD(DiagramFrame, "Each separator button appears on approach and disappears when the pointer leaves") {
+  const auto id = controller.addClass("Box").value();
+  draw();
+
+  // Identify each button by the position of its dark or highlighted circle
+  const auto visible = [&](float p_x, float p_y) {
+    ImGui::GetIO().AddMousePosEvent(p_x, p_y);
+    int buttons = 0;
+    for (const auto &vertex : draw().VtxBuffer) {
+      if (vertex.col == IM_COL32(38, 84, 119, 255) || vertex.col == IM_COL32(0, 111, 173, 255)) {
+        buttons |= vertex.pos.y < 48 ? 1 : 2;
+      }
+    }
+    return buttons;
+  };
+  CHECK(visible(100, 32) == 0);
+  CHECK(visible(176, 32) == 1);
+  CHECK(ImGui::GetMouseCursor() != ImGuiMouseCursor_Hand);
+  click({ 176, 32 });
+  CHECK(controller.getUML().getClass(id)->getAttributes().empty());
+  CHECK(visible(192, 32) == 1);
+  CHECK(ImGui::GetMouseCursor() == ImGuiMouseCursor_Hand);
+  CHECK(visible(210, 64) == 2);
+  CHECK(visible(192, 64) == 2);
+  CHECK(visible(400, 200) == 0);
+
+  const auto front = controller.addClass("Front").value();
+  REQUIRE(controller.changeClassPos(front, { 8, 0 }));
+  CHECK(visible(192, 32) == 0);
+}
+
+TEST_CASE_METHOD(DiagramFrame, "The separator buttons add distinct declarations and follow the attribute rows") {
+  const auto id = controller.addClass("Box").value();
+  REQUIRE(controller.changeClassDimensions(id, { 13, 6 }));
+  draw();
+
+  // Both halves of the attribute button belong to it, including the title side
+  click({ 192, 30 });
+  click({ 192, 30 });
+  auto value = controller.getUML().getClass(id).value();
+  REQUIRE(value.getAttributes().size() == 2);
+  CHECK(value.getAttributes()[0].getName() == "attribute");
+  CHECK(value.getAttributes()[1].getName() == "attribute2");
+  CHECK(value.getMethods().empty());
+  CHECK_FALSE(ImGui::GetIO().WantTextInput);
+
+  // The method separator moved down one row and a fixed height must still fit each addition
+  click({ 192, 90 });
+  click({ 192, 90 });
+  value = controller.getUML().getClass(id).value();
+  REQUIRE(value.getMethods().size() == 2);
+  CHECK(value.getMethods()[0].getName() == "method");
+  CHECK(value.getMethods()[1].getName() == "method2");
+  CHECK(value.getDimensions() == glm::ivec2(13, 6));
+  CHECK(bounds().w == 144);
+
+  REQUIRE(controller.changeAttributeName(id, 0, "x"));
+  click({ 192, 37 });
+  value = controller.getUML().getClass(id).value();
+  REQUIRE(value.getAttributes().size() == 3);
+  CHECK(value.getAttributes().back().getName() == "attribute");
+}
+
+TEST_CASE_METHOD(DiagramFrame, "Separator buttons stay on top of the right class after pan and zoom") {
+  const float scale = GENERATE(0.5f, 1.0f, 2.0f);
+  const auto back   = controller.addClass("Back").value();
+  const auto front  = controller.addClass("Front").value();
+  diagram.onViewUpdate({ -2, -1 }, { 50 / scale, 37.5f / scale });
+  draw();
+
+  // The inset keeps the buttons clear of the right resize grip
+  const float x = 240 * scale - 10 * scale - std::max(6.0f, 6 * scale);
+  ImGui::GetIO().AddMousePosEvent(x, 48 * scale);
+  draw();
+  CHECK(ImGui::GetMouseCursor() == ImGuiMouseCursor_Hand);
+  click({ x, 48 * scale });
+  click({ x, 80 * scale });
+  const auto snapshot = controller.getUML();
+  const auto &top     = snapshot.getClasses().at(front);
+  const auto &bottom  = snapshot.getClasses().at(back);
+  CHECK(top.getAttributes().size() == 1);
+  CHECK(top.getMethods().size() == 1);
+  CHECK(bottom.getAttributes().empty());
+  CHECK(bottom.getMethods().empty());
+  CHECK(top.getPos() == glm::ivec2(0));
+  CHECK(top.getDimensions() == glm::ivec2(0));
+}
+
+TEST_CASE_METHOD(DiagramFrame, "Pressing a separator button cannot start a drag or resize") {
+  const auto id   = controller.addClass("Box").value();
+  const int width = GENERATE(0, 1);
+  REQUIRE(controller.changeClassDimensions(id, { width, 0 }));
+  draw();
+  auto &io = ImGui::GetIO();
+  io.AddMousePosEvent(width == 0 ? 199 : 14, 64);
+  io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+  draw();
+  io.AddMousePosEvent(260, 120);
+  draw();
+  io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+  draw();
+  const auto value = controller.getUML().getClass(id).value();
+  CHECK(value.getPos() == glm::ivec2(0));
+  CHECK(value.getDimensions() == glm::ivec2(width, 0));
+  CHECK(value.getMethods().size() == 1);
+}
+
 TEST_CASE_METHOD(DiagramFrame, "The title stays centered when entering, typing and committing a rename") {
   const float scale = GENERATE(0.5f, 1.0f, 1.15f, 2.0f);
   const size_t id   = controller.addClass("Box").value();

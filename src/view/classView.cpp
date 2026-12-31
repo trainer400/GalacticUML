@@ -20,6 +20,7 @@ static constexpr float TITLE_FONT_SIZE     = 30;
 static constexpr float FONT_SIZE           = 24;
 static constexpr float TEXT_PADDING        = 8;
 static constexpr float RESIZE_GRIP         = 5;
+static constexpr float ADD_RADIUS          = 10;
 
 /**
  * @brief Scale the class layout and its mouse targets by the same zoom factor
@@ -27,14 +28,18 @@ static constexpr float RESIZE_GRIP         = 5;
 static float classScale() { return ImPlot::GetPlotSize().x / ImPlot::GetPlotLimits().X.Size() / detail::PIXELS_PER_UNIT; }
 
 /**
- * @brief Locate the first row in either compartment, including the space for an empty attribute list
+ * @brief Locate the separator above either compartment, reserving one row for an empty attribute list
  */
-static float rowsTop(const model::Class &p_class, float p_top, float p_scale, bool p_methods) {
-  float offset = TITLE_HEIGHT + COMPARTMENT_PADDING / 2;
+static float separatorY(const model::Class &p_class, float p_top, float p_scale, bool p_methods) {
+  float offset = TITLE_HEIGHT;
   if (p_methods) {
     offset += COMPARTMENT_PADDING + ROW_HEIGHT * std::max<size_t>(1, p_class.getAttributes().size());
   }
   return p_top + offset * p_scale;
+}
+
+static float rowsTop(const model::Class &p_class, float p_top, float p_scale, bool p_methods) {
+  return separatorY(p_class, p_top, p_scale, p_methods) + COMPARTMENT_PADDING * p_scale / 2;
 }
 
 /**
@@ -55,9 +60,8 @@ static glm::vec2 classSize(const model::Class &p_class) {
   if (dim.x <= 0) {
     dim.x = std::ceil(200 / detail::PIXELS_PER_UNIT);
   }
-  if (dim.y <= 0) {
-    dim.y = contentHeight(p_class);
-  }
+  // Keep new rows visible even when the class was resized before the addition
+  dim.y = std::max(dim.y, contentHeight(p_class));
   return dim;
 }
 
@@ -273,19 +277,84 @@ static model::Class *activeClass(model::UML &p_uml, size_t p_id) {
   return !target || (delta.x == 0 && delta.y == 0) ? nullptr : &target->get();
 }
 
+enum class ClassTarget { Body, AddAttribute, AddMethod };
+
+static float buttonRadius(float p_width, float p_scale) { return std::min(p_width / 2, ADD_RADIUS * p_scale); }
+
+/**
+ * @brief Center the button on its separator and leave room for the right resize grip
+ */
+static ImVec2 buttonCenter(glm::vec2 p_min, glm::vec2 p_max, float p_y, float p_radius) {
+  const float inset = std::min((p_max.x - p_min.x) / 2, p_radius + std::max(RESIZE_GRIP + 1, p_radius * 0.6f));
+  return { p_max.x - inset, p_y };
+}
+
+static float distanceToButton(ImVec2 p_center) {
+  const ImVec2 mouse = ImGui::GetMousePos();
+  return std::hypot(mouse.x - p_center.x, mouse.y - p_center.y);
+}
+
+/**
+ * @brief Give the buttons priority over moving, resizing and editing the class
+ */
+static ClassTarget classTarget(const model::Class &p_class, glm::vec2 p_min, glm::vec2 p_max) {
+  const float scale  = classScale();
+  const float radius = buttonRadius(p_max.x - p_min.x, scale);
+  for (const auto target : { ClassTarget::AddAttribute, ClassTarget::AddMethod }) {
+    const float y = separatorY(p_class, p_min.y, scale, target == ClassTarget::AddMethod);
+    if (distanceToButton(buttonCenter(p_min, p_max, y, radius)) <= radius) {
+      return target;
+    }
+  }
+  return ClassTarget::Body;
+}
+
 /**
  * @brief Pick the last class drawn under the pointer, even when it obscures another class
  */
-static const model::Class *hoveredClass(const model::UML &p_uml) {
+static const model::Class *hoveredClass(const model::UML &p_uml, ClassTarget p_target = ClassTarget::Body) {
   if (ImGui::IsWindowHovered()) {
     for (const auto &[id, value] : std::views::reverse(p_uml.getClasses())) {
       const auto [min, max] = detail::classBounds(value);
       if (ImGui::IsMouseHoveringRect({ min.x, min.y }, { max.x, max.y })) {
-        return &value;
+        return classTarget(value, min, max) == p_target ? &value : nullptr;
       }
     }
   }
   return nullptr;
+}
+
+/**
+ * @brief Choose the first unused default name, reusing gaps left by renamed or deleted rows
+ */
+static std::string unusedName(const auto &p_declarations, const char *p_base) {
+  std::string name = p_base;
+  for (size_t suffix = 2; std::ranges::any_of(p_declarations, [&](const auto &p_item) { return p_item.getName() == name; }); ++suffix) {
+    name = p_base + std::to_string(suffix);
+  }
+  return name;
+}
+
+void ClassView::handleAddAttribute(model::UML &p_uml, DrawContext &p_context) {
+  if (m_changed_title || m_changed_attribute || m_changed_method || !ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    return;
+  }
+  const auto *value     = hoveredClass(p_uml, ClassTarget::AddAttribute);
+  const auto controller = p_context.getController();
+  if (value && controller && !controller->get().addAttribute(value->getID(), unusedName(value->getAttributes(), "attribute"))) {
+    ImGui::SetTooltip("Could not add attribute");
+  }
+}
+
+void ClassView::handleAddMethod(model::UML &p_uml, DrawContext &p_context) {
+  if (m_changed_title || m_changed_attribute || m_changed_method || !ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    return;
+  }
+  const auto *value     = hoveredClass(p_uml, ClassTarget::AddMethod);
+  const auto controller = p_context.getController();
+  if (value && controller && !controller->get().addMethod(value->getID(), unusedName(value->getMethods(), "method"))) {
+    ImGui::SetTooltip("Could not add method");
+  }
 }
 
 void ClassView::handleDrag(model::UML &p_uml, DrawContext &p_context) {
@@ -363,6 +432,9 @@ void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
       const auto [min, max] = detail::classBounds(value);
       if (!ImGui::IsMouseHoveringRect({ min.x - RESIZE_GRIP, min.y - RESIZE_GRIP }, { max.x + RESIZE_GRIP, max.y + RESIZE_GRIP })) {
         continue;
+      }
+      if (classTarget(value, min, max) != ClassTarget::Body) {
+        return;
       }
 
       // Signed offsets from the center identify the moving edges, with zero for an untouched axis
@@ -538,12 +610,7 @@ static void editMethod(controller::Controller &p_controller, size_t p_id, size_t
   ImGui::SameLine();
   ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - button);
   if (ImGui::Button("+", { button, button })) {
-    // Choose the first unused name, including gaps left by deleted rows
-    std::string param_name = "param";
-    for (size_t suffix = 2; std::ranges::find(parameters, param_name, &model::Parameter::getName) != parameters.end(); ++suffix) {
-      param_name = "param" + std::to_string(suffix);
-    }
-    if (!p_controller.addParameter(p_id, p_index, param_name)) {
+    if (!p_controller.addParameter(p_id, p_index, unusedName(parameters, "param"))) {
       ImGui::CloseCurrentPopup();
     }
   }
@@ -769,15 +836,16 @@ void ClassView::drawClass(model::Class p_class, model::UML &p_uml, DrawContext &
   const float title_size     = TITLE_FONT_SIZE * scale;
   const float size           = FONT_SIZE * scale;
   const float row            = ROW_HEIGHT * scale;
-  const float title_end      = min.y + TITLE_HEIGHT * scale;
-  const float attributes_top = rowsTop(p_class, min.y, scale, false);
-  const float methods_top    = rowsTop(p_class, min.y, scale, true);
-  const float attributes_end = methods_top - COMPARTMENT_PADDING * scale / 2;
+  const float title_end      = separatorY(p_class, min.y, scale, false);
+  const float attributes_end = separatorY(p_class, min.y, scale, true);
+  const float attributes_top = title_end + COMPARTMENT_PADDING * scale / 2;
+  const float methods_top    = attributes_end + COMPARTMENT_PADDING * scale / 2;
   constexpr ImU32 ink        = IM_COL32(19, 34, 52, 255);
   constexpr ImU32 line       = IM_COL32(91, 131, 157, 255);
+  constexpr ImU32 paper      = IM_COL32(228, 241, 249, 255);
 
   auto *draw = ImPlot::GetPlotDrawList();
-  draw->AddRectFilled(top_left, bottom_right, IM_COL32(228, 241, 249, 255));
+  draw->AddRectFilled(top_left, bottom_right, paper);
   draw->PushClipRect(top_left, bottom_right, true);
   draw->AddRectFilled(top_left, { max.x, title_end }, IM_COL32(130, 207, 240, 255));
   draw->AddLine({ min.x, title_end }, { max.x, title_end }, line);
@@ -855,6 +923,38 @@ void ClassView::drawClass(model::Class p_class, model::UML &p_uml, DrawContext &
     cursor += row;
   }
   draw->Flags = flags;
+
+  // Reveal each button one radius before the pointer reaches its clickable edge
+  if (p_context.getController() && !editing && !m_changed_title && ImGui::IsWindowHovered()) {
+    const float radius = buttonRadius(max.x - min.x, scale);
+    const auto button  = [&](float p_y, ClassTarget p_target) {
+      const ImVec2 center  = buttonCenter(min, max, p_y, radius);
+      const float distance = distanceToButton(center);
+      if (distance > 2 * radius) {
+        return;
+      }
+
+      // Allow approaches from outside the right edge, but respect overlapping classes
+      const bool hovered = distance <= radius;
+      if (ImGui::IsMouseHoveringRect(top_left, bottom_right)) {
+        const auto *value = hoveredClass(p_uml, hovered ? p_target : ClassTarget::Body);
+        if (!value || value->getID() != p_class.getID()) {
+          return;
+        }
+      }
+      if (hovered) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+      }
+
+      const float arm    = radius * 0.5f;
+      const float stroke = std::max(1.0f, 2 * scale);
+      draw->AddCircleFilled(center, radius, hovered ? IM_COL32(0, 111, 173, 255) : IM_COL32(38, 84, 119, 255));
+      draw->AddLine({ center.x - arm, center.y }, { center.x + arm, center.y }, paper, stroke);
+      draw->AddLine({ center.x, center.y - arm }, { center.x, center.y + arm }, paper, stroke);
+    };
+    button(title_end, ClassTarget::AddAttribute);
+    button(attributes_end, ClassTarget::AddMethod);
+  }
   draw->PopClipRect();
   draw->AddRect(top_left, bottom_right, line);
   if (selected && !editing && !editing_title && p_context.getController()) {

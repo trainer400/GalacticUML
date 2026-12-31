@@ -60,6 +60,8 @@ void ClassDiagramView::draw(DrawContext &p_context) {
     // Apply the preview before drawing either end of a connector
     if (auto controller = p_context.getController()) {
       model::UML uml = controller->get().getUML();
+      m_class_view.handleAddAttribute(uml, p_context);
+      m_class_view.handleAddMethod(uml, p_context);
       m_class_view.handleTitleChange(uml, p_context);
       m_class_view.handleMethodChange(uml, p_context);
       m_class_view.handleAttributeChange(uml, p_context);
