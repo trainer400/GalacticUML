@@ -75,6 +75,16 @@ public:
    */
   void handleAddMethod(model::UML &p_uml, DrawContext &p_context);
 
+  /**
+   * @brief Remove the selected attribute and keep its class selected
+   */
+  void handleRemoveAttribute(model::UML &p_uml, DrawContext &p_context);
+
+  /**
+   * @brief Remove only the selected method overload and keep its class selected
+   */
+  void handleRemoveMethod(model::UML &p_uml, DrawContext &p_context);
+
 private:
   std::optional<size_t> m_changed_method;
   std::optional<size_t> m_changed_attribute;

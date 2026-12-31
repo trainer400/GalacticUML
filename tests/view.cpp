@@ -478,6 +478,15 @@ TEST_CASE_METHOD(DiagramFrame, "Only an already selected class accepts a single 
     click({ 192, 32 });
     CHECK(controller.getUML().getClass(id)->getAttributes().size() == 2);
     CHECK_FALSE(highlighted(68));
+    click({ 60, 72 });
+    CHECK(highlighted(60));
+  }
+  SECTION("Adding a method keeps the class ready for a single row click") {
+    click({ 192, 70 });
+    CHECK(controller.getUML().getClass(id)->getMethods().size() == 2);
+    CHECK_FALSE(highlighted(68));
+    click({ 60, 104 });
+    CHECK(highlighted(92));
   }
   SECTION("Removing the selected row clears it before the index is reused") {
     REQUIRE(controller.removeMethod(id, 0));
@@ -506,6 +515,56 @@ TEST_CASE_METHOD(DiagramFrame, "Only an already selected class accepts a single 
     CHECK(controller.getUML().getClass(id)->getPos() == glm::ivec2(2, 1));
     CHECK(highlighted(84));
   }
+}
+
+TEST_CASE_METHOD(DiagramFrame, "Delete removes only the highlighted declaration and keeps the class selected") {
+  const size_t id = controller.addClass("Point").value();
+  REQUIRE(controller.addAttribute(id, "x"));
+  REQUIRE(controller.addAttribute(id, "y"));
+  REQUIRE(controller.addMethod(id, "move"));
+  REQUIRE(controller.addMethod(id, "move"));
+  REQUIRE(controller.addParameter(id, 1, "offset"));
+  draw();
+
+  auto &io               = ImGui::GetIO();
+  const auto pressDelete = [&]() {
+    io.AddKeyEvent(ImGuiKey_Delete, true);
+    draw();
+    io.AddKeyEvent(ImGuiKey_Delete, false);
+    draw();
+  };
+
+  // The first click selects the class alone
+  click({ 60, 48 });
+  pressDelete();
+  auto value = controller.getUML().getClass(id);
+  REQUIRE(value);
+  REQUIRE(value->getAttributes().size() == 2);
+  REQUIRE(value->getMethods().size() == 2);
+
+  // The next attribute moves up without inheriting the highlight
+  click({ 90, 48 });
+  REQUIRE(highlighted(36));
+  pressDelete();
+  CHECK_FALSE(highlighted(36));
+  pressDelete();
+  value = controller.getUML().getClass(id);
+  REQUIRE(value);
+  REQUIRE(value->getAttributes().size() == 1);
+  CHECK(value->getAttributes()[0].getName() == "y");
+  REQUIRE(value->getMethods().size() == 2);
+
+  // One click now selects the first overload in the same class
+  click({ 60, 80 });
+  REQUIRE(highlighted(68));
+  pressDelete();
+  CHECK_FALSE(highlighted(68));
+  value = controller.getUML().getClass(id);
+  REQUIRE(value);
+  REQUIRE(value->getMethods().size() == 1);
+  REQUIRE(value->getMethods()[0].getParamList().size() == 1);
+  CHECK(value->getMethods()[0].getParamList()[0].getName() == "offset");
+  CHECK(value->getAttributes().size() == 1);
 }
 
 TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits only that method") {
@@ -616,6 +675,11 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits
     CHECK(remaining[1].getName() == "param2");
     CHECK(highlighted(92));
   }
+  SECTION("Delete leaves the method intact while settings are open") {
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Delete, true);
+    CHECK(highlighted(92));
+    CHECK(controller.getUML().getClass(id)->getMethods().size() == 2);
+  }
   SECTION("Escape closes settings before clearing the row") {
     auto &io = ImGui::GetIO();
     io.AddKeyEvent(ImGuiKey_Escape, true);
@@ -703,6 +767,19 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an attribute highlights and edit
     CHECK(value->getMethods()[0].getName() == "move");
     CHECK(value->getPos() == glm::ivec2(0));
     CHECK(value->getDimensions() == glm::ivec2(0));
+  }
+  SECTION("Delete edits the text field without removing the attribute") {
+    replace(fields[1], "int");
+    auto &io = ImGui::GetIO();
+    io.AddKeyEvent(ImGuiKey_Home, true);
+    draw();
+    io.AddKeyEvent(ImGuiKey_Home, false);
+    io.AddKeyEvent(ImGuiKey_Delete, true);
+    CHECK(highlighted(60));
+    const auto value = controller.getUML().getClass(id);
+    REQUIRE(value);
+    REQUIRE(value->getAttributes().size() == 2);
+    CHECK(value->getAttributes()[1].getType() == "nt");
   }
   SECTION("A duplicate name can be corrected in the same editor") {
     replace(fields[0], "x");
@@ -1072,6 +1149,18 @@ TEST_CASE_METHOD(DiagramFrame, "A selected class shows four side bars and four c
   for (float y : { 64, 192 }) {
     const auto side = handle(selected, 160, y);
     CHECK(side.x > side.y);
+  }
+  SECTION("Both add buttons preserve the handles without starting a drag") {
+    const float y = GENERATE(96.0f, 128.0f);
+    auto &io      = ImGui::GetIO();
+    io.AddMousePosEvent(240, y);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    CHECK(handle(draw(), 64, 64).x > 0);
+    io.AddMousePosEvent(300, 240);
+    CHECK(handle(draw(), 64, 64).x > 0);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    CHECK(handle(draw(), 64, 64).x > 0);
+    CHECK_FALSE(controller.changedFromLastGet());
   }
   SECTION("The corner follows both the resize preview and the committed box") {
     auto &io = ImGui::GetIO();

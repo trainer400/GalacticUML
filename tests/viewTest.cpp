@@ -213,7 +213,7 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
   const auto draw_context  = box("DrawContext", { 5, 4 }, 52, { { "Controller*", "m_controller" } },
                                  { { "getController", {}, "std::optional<std::reference_wrapper<Controller>>" } });
   const auto drawable      = box("<<Interface>> DrawableElement", { 18, 24 }, 26, {}, { { "draw", { context } } });
-  const auto class_view    = box("ClassView", { 54, 55 }, 50,
+  const auto class_view    = box("ClassView", { 54, 50 }, 50,
                                  { { "std::optional<size_t>", "m_changed_method" },
                                    { "std::optional<size_t>", "m_changed_attribute" },
                                    { "std::optional<size_t>", "m_modified_class" },
@@ -228,7 +228,9 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
                                    { "handleAttributeChange", { uml_arg, context } },
                                    { "handleTitleChange", { uml_arg, context } },
                                    { "handleAddAttribute", { uml_arg, context } },
-                                   { "handleAddMethod", { uml_arg, context } } });
+                                   { "handleAddMethod", { uml_arg, context } },
+                                   { "handleRemoveAttribute", { uml_arg, context } },
+                                   { "handleRemoveMethod", { uml_arg, context } } });
   const auto relation_view = box("RelationView", { 54, 80 }, 50, {}, { { "drawRelation", { source, relation_arg, uml_context } } });
   const auto diagram       = box("ClassDiagramView", { 14, 62 }, 34,
                                  { { "static constexpr size_t", "DOT_SPACING = 1" },

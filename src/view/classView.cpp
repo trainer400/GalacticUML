@@ -22,6 +22,9 @@ static constexpr float TEXT_PADDING        = 8;
 static constexpr float RESIZE_GRIP         = 5;
 static constexpr float ADD_RADIUS          = 10;
 
+// A grab inside a class always has a nonnegative offset from its top left
+static constexpr glm::vec2 NO_GRAB{ -1, -1 };
+
 /**
  * @brief Scale the class layout and its mouse targets by the same zoom factor
  */
@@ -365,8 +368,46 @@ void ClassView::handleAddMethod(model::UML &p_uml, DrawContext &p_context) {
   }
 }
 
+void ClassView::handleRemoveAttribute(model::UML &p_uml, DrawContext &p_context) {
+  if (!m_modified_class || !m_changed_attribute) {
+    return;
+  }
+
+  const auto target     = p_uml.getClass(*m_modified_class);
+  const auto controller = p_context.getController();
+  if (!target || *m_changed_attribute >= target->get().getAttributes().size() || !controller ||
+      !controller->get().removeAttribute(*m_modified_class, *m_changed_attribute)) {
+    ImGui::SetTooltip("Could not remove attribute");
+    return;
+  }
+
+  // Update this frame's layout and avoid selecting the row that moved up
+  auto &attributes = target->get().getAttributes();
+  attributes.erase(attributes.begin() + *m_changed_attribute);
+  m_changed_attribute.reset();
+}
+
+void ClassView::handleRemoveMethod(model::UML &p_uml, DrawContext &p_context) {
+  if (!m_modified_class || !m_changed_method) {
+    return;
+  }
+
+  const auto target     = p_uml.getClass(*m_modified_class);
+  const auto controller = p_context.getController();
+  if (!target || *m_changed_method >= target->get().getMethods().size() || !controller ||
+      !controller->get().removeMethod(*m_modified_class, *m_changed_method)) {
+    ImGui::SetTooltip("Could not remove method");
+    return;
+  }
+
+  // Use the same index in the snapshot so other overloads remain visible
+  auto &methods = target->get().getMethods();
+  methods.erase(methods.begin() + *m_changed_method);
+  m_changed_method.reset();
+}
+
 void ClassView::handleDrag(model::UML &p_uml, DrawContext &p_context) {
-  if (m_changed_title || (m_modified_class && (memberEditorOpen() || m_resize_offset != glm::vec2(0)))) {
+  if (m_changed_title || (m_modified_class && (memberEditorOpen() || m_resize_offset != glm::vec2(0) || m_drag_offset == NO_GRAB))) {
     return;
   }
 
@@ -448,6 +489,12 @@ void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
         continue;
       }
       if (classTarget(value, min, max) != ClassTarget::Body) {
+        // The button consumes the press, including the part overlapping a row
+        if (pressed && previous == id) {
+          m_modified_class = id;
+          m_resize_offset  = glm::vec2(0);
+          m_drag_offset    = NO_GRAB;
+        }
         return;
       }
 
@@ -768,13 +815,13 @@ static void handleMemberChange(model::UML &p_uml, DrawContext &p_context, size_t
 }
 
 void ClassView::handleMethodChange(model::UML &p_uml, DrawContext &p_context) {
-  if (m_modified_class && m_resize_offset == glm::vec2(0) && !m_changed_title && !m_changed_attribute) {
+  if (m_modified_class && m_resize_offset == glm::vec2(0) && m_drag_offset != NO_GRAB && !m_changed_title && !m_changed_attribute) {
     handleMemberChange(p_uml, p_context, *m_modified_class, m_changed_method, true);
   }
 }
 
 void ClassView::handleAttributeChange(model::UML &p_uml, DrawContext &p_context) {
-  if (m_modified_class && m_resize_offset == glm::vec2(0) && !m_changed_title && !m_changed_method) {
+  if (m_modified_class && m_resize_offset == glm::vec2(0) && m_drag_offset != NO_GRAB && !m_changed_title && !m_changed_method) {
     handleMemberChange(p_uml, p_context, *m_modified_class, m_changed_attribute, false);
   }
 }

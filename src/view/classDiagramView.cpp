@@ -69,6 +69,14 @@ void ClassDiagramView::draw(DrawContext &p_context) {
       m_class_view.handleMethodChange(uml, p_context);
       m_class_view.handleAttributeChange(uml, p_context);
       m_class_view.handleDrag(uml, p_context);
+
+      // Leave Delete to text fields and settings popups, and ignore key repeats
+      if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) && ImGui::IsWindowFocused() && !io.WantTextInput &&
+          !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
+        m_class_view.handleRemoveAttribute(uml, p_context);
+        m_class_view.handleRemoveMethod(uml, p_context);
+      }
+
       for (const auto &[id, source] : uml.getClasses()) {
         for (const auto &relation : source.getRelations()) {
           m_relation_view.drawRelation(id, relation, uml);
