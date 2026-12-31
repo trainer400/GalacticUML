@@ -547,6 +547,12 @@ void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
     m_changed_attribute.reset();
   }
 
+  // A finished resize or add-button press must not block keyboard editing
+  if (!active) {
+    m_resize_offset = glm::vec2(0);
+    m_drag_offset   = glm::vec2(0);
+  }
+
   // Plain arrows change the selection without editing the diagram
   if (m_modified_class && !active && ImGui::IsWindowFocused() && !ImGui::GetIO().WantTextInput && ImGui::GetIO().KeyMods == 0) {
     const bool up   = ImGui::IsKeyPressed(ImGuiKey_UpArrow);
@@ -688,6 +694,29 @@ static std::optional<model::MemberProtection> protectionCombo(std::optional<mode
 }
 
 /**
+ * @brief Focus the name on opening and let typing extend the existing text
+ */
+static bool memberNameInput(std::string &p_name) {
+  if (ImGui::IsWindowAppearing()) {
+    ImGui::SetKeyboardFocusHere();
+  }
+
+  // Keyboard activation selects the whole name by default, mouse clicks place the caret directly
+  const bool changed = ImGui::InputText("Name", &p_name, ImGuiInputTextFlags_CallbackAlways, [](ImGuiInputTextCallbackData *p_data) {
+    if (p_data->EventActivated && !ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+      p_data->SetSelection(p_data->BufTextLen, p_data->BufTextLen);
+    }
+    return 0;
+  });
+
+  // Escape can close the popup immediately when the focused name has no edits to undo
+  if (ImGui::IsItemDeactivated() && !ImGui::IsItemDeactivatedAfterEdit() && ImGui::IsKeyChordPressed(ImGuiKey_Escape)) {
+    ImGui::CloseCurrentPopup();
+  }
+  return changed;
+}
+
+/**
  * @brief Edit the selected attribute while keeping duplicate names out of the model
  */
 static void editAttribute(controller::Controller &p_controller, size_t p_id, size_t p_index, const model::Attribute &p_attribute) {
@@ -698,7 +727,7 @@ static void editAttribute(controller::Controller &p_controller, size_t p_id, siz
   std::string name   = p_attribute.getName();
   std::string type   = p_attribute.getType();
   ImGui::SetNextItemWidth(-labels);
-  if (ImGui::InputText("Name", &name) && !p_controller.changeAttributeName(p_id, p_index, name)) {
+  if (memberNameInput(name) && !p_controller.changeAttributeName(p_id, p_index, name)) {
     ImGui::TextUnformatted("Name already in use");
   }
   ImGui::SetNextItemWidth(-labels);
@@ -725,7 +754,7 @@ static void editMethod(controller::Controller &p_controller, size_t p_id, size_t
   std::string type   = p_method.getReturnType();
   bool is_static     = p_method.isStatic();
   ImGui::SetNextItemWidth(-labels);
-  if (ImGui::InputText("Name", &name) && !p_controller.changeMethodName(p_id, p_index, name)) {
+  if (memberNameInput(name) && !p_controller.changeMethodName(p_id, p_index, name)) {
     ImGui::CloseCurrentPopup();
   }
   ImGui::SetNextItemWidth(-labels);
@@ -843,7 +872,7 @@ static void positionMemberEditor(const model::Class &p_class, size_t p_index, bo
 }
 
 /**
- * @brief Select a row in the active class and open its settings on double click
+ * @brief Select a row in the active class and open its settings on double click or Enter
  */
 static void handleMemberChange(model::UML &p_uml, DrawContext &p_context, size_t p_class_id, std::optional<size_t> &p_index, bool p_methods) {
   if (!p_index && !ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
@@ -872,6 +901,13 @@ static void handleMemberChange(model::UML &p_uml, DrawContext &p_context, size_t
   // The selected row may disappear between snapshots
   if (!target || *p_index >= count(target->get())) {
     p_index.reset();
+  }
+
+  // Leave Enter to the active editor while a field or popup has focus
+  const bool enter = ImGui::IsKeyChordPressed(ImGuiKey_Enter) || ImGui::IsKeyChordPressed(ImGuiKey_KeypadEnter);
+  if (p_index && enter && ImGui::IsWindowFocused() && !ImGui::GetIO().WantTextInput && !ImGui::IsMouseDown(ImGuiMouseButton_Left) &&
+      !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
+    ImGui::OpenPopup(popup);
   }
   if (!ImGui::IsPopupOpen(popup)) {
     return;

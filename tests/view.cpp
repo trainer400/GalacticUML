@@ -566,6 +566,54 @@ TEST_CASE_METHOD(DiagramFrame, "Plain arrows select declarations in order withou
   }
 }
 
+TEST_CASE_METHOD(DiagramFrame, "Enter opens settings for the highlighted declaration") {
+  auto &io = ImGui::GetIO();
+  io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+  const size_t id = controller.addClass("Point").value();
+  REQUIRE(controller.addAttribute(id, "x"));
+  REQUIRE(controller.addMethod(id, "move"));
+  draw();
+  const auto press = [&](ImGuiKey p_key) {
+    io.AddKeyEvent(p_key, true);
+    draw();
+    io.AddKeyEvent(p_key, false);
+    draw();
+  };
+
+  // Selecting only the class leaves Enter without a target
+  click({ 60, 16 });
+  press(ImGuiKey_Enter);
+  REQUIRE(controls(ImGuiCol_PopupBg).empty());
+
+  const bool method = GENERATE(false, true);
+  if (method) {
+    click({ 60, 80 });
+  } else {
+    // Keep the pointer over the add button while navigating to the new attribute
+    click({ 192, 32 });
+    press(ImGuiKey_DownArrow);
+    press(ImGuiKey_DownArrow);
+  }
+  const float top = method ? 68 : 60;
+  REQUIRE(highlighted(top));
+  press(GENERATE(ImGuiKey_Enter, ImGuiKey_KeypadEnter));
+  REQUIRE(highlighted(top));
+  REQUIRE(controls(ImGuiCol_FrameBg).size() == (method ? 4 : 3));
+
+  // Reopening the same popup starts at the end even after moving the caret
+  press(ImGuiKey_Home);
+  press(ImGuiKey_Escape);
+  REQUIRE(controls(ImGuiCol_PopupBg).empty());
+  press(ImGuiKey_Enter);
+  io.AddInputCharactersUTF8("More");
+  draw();
+  const auto value = controller.getUML().getClass(id);
+  REQUIRE(value);
+  CHECK(value->getAttributes()[0].getName() == "x");
+  CHECK(value->getAttributes().back().getName() == (method ? "x" : "attributeMore"));
+  CHECK(value->getMethods()[0].getName() == (method ? "moveMore" : "move"));
+}
+
 TEST_CASE_METHOD(DiagramFrame, "Ctrl and vertical arrows move the highlighted declaration within its compartment") {
   const bool method = GENERATE(false, true);
   const size_t id   = controller.addClass("Point").value();
@@ -679,6 +727,11 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits
   REQUIRE(highlighted(92));
   REQUIRE_FALSE(controller.changedFromLastGet());
 
+  SECTION("Typing immediately appends to the selected overload name") {
+    ImGui::GetIO().AddInputCharactersUTF8("By");
+    draw();
+    CHECK(controller.getUML().getClass(id)->getMethods()[1].getName() == "moveBy");
+  }
   SECTION("Each field updates the controller") {
     const auto fields = controls(ImGuiCol_FrameBg);
     REQUIRE(fields.size() == 7);
@@ -853,6 +906,18 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an attribute highlights and edit
   const auto fields = controls(ImGuiCol_FrameBg);
   REQUIRE(fields.size() == 3);
 
+  SECTION("Typing appends to the name and the caret can still move") {
+    auto &io = ImGui::GetIO();
+    io.AddInputCharactersUTF8("Pos");
+    draw();
+    CHECK(controller.getUML().getClass(id)->getAttributes()[1].getName() == "yPos");
+    io.AddKeyEvent(ImGuiKey_Home, true);
+    draw();
+    io.AddKeyEvent(ImGuiKey_Home, false);
+    io.AddInputCharactersUTF8("_");
+    draw();
+    CHECK(controller.getUML().getClass(id)->getAttributes()[1].getName() == "_yPos");
+  }
   SECTION("Name, type and protection are applied through the controller") {
     replace(fields[0], "height");
     replace(fields[1], "float");
