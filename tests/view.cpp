@@ -441,13 +441,15 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking the topmost class title edits a 
   CHECK(controller.getUML().getClass(bottom)->getName() == "Point");
 }
 
-TEST_CASE_METHOD(DiagramFrame, "A click selects one declaration without opening its settings") {
+TEST_CASE_METHOD(DiagramFrame, "Only an already selected class accepts a single click on a declaration") {
   const size_t id = controller.addClass("Point").value();
   REQUIRE(controller.addAttribute(id, "x"));
   REQUIRE(controller.addMethod(id, "move"));
   draw();
   const int initial = ImGui::GetDrawData()->CmdListsCount;
   click({ 60, 48 });
+  CHECK_FALSE(highlighted(36));
+  click({ 90, 48 });
   REQUIRE(highlighted(36));
   click({ 60, 80 });
   REQUIRE(highlighted(68));
@@ -456,6 +458,20 @@ TEST_CASE_METHOD(DiagramFrame, "A click selects one declaration without opening 
 
   SECTION("Clicking empty space clears the row") {
     click({ 700, 500 });
+    CHECK_FALSE(highlighted(68));
+    click({ 60, 80 });
+    CHECK_FALSE(highlighted(68));
+  }
+  SECTION("Switching classes selects only the new class") {
+    const auto other = controller.addClass("Other").value();
+    REQUIRE(controller.changeClassPos(other, { 20, 0 }));
+    REQUIRE(controller.addMethod(other, "draw"));
+    draw();
+    click({ 380, 80 });
+    CHECK_FALSE(highlighted(68));
+    click({ 410, 80 });
+    CHECK(highlighted(68));
+    click({ 60, 80 });
     CHECK_FALSE(highlighted(68));
   }
   SECTION("Adding an attribute remains available") {
@@ -502,7 +518,7 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits
   // The second row occupies pixels 92 to 116 at the default zoom
   const int initial = ImGui::GetDrawData()->CmdListsCount;
   click({ 60, 103 });
-  REQUIRE(highlighted(92));
+  CHECK_FALSE(highlighted(92));
   CHECK(ImGui::GetDrawData()->CmdListsCount == initial);
   click({ 60, 103 });
   REQUIRE(highlighted(92));
@@ -624,6 +640,8 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits
     REQUIRE(controller.addAttribute(next, "x"));
     draw();
     click({ 60, 48 });
+    CHECK_FALSE(highlighted(36));
+    click({ 90, 48 });
     CHECK(highlighted(36));
   }
   SECTION("Removing the selected method closes the editor") {
@@ -654,7 +672,7 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an attribute highlights and edit
 
   // The second attribute occupies pixels 60 to 84
   click({ 60, 69 });
-  REQUIRE(highlighted(60));
+  CHECK_FALSE(highlighted(60));
   CHECK(ImGui::GetDrawData()->CmdListsCount == initial);
   click({ 60, 69 });
   REQUIRE(highlighted(60));

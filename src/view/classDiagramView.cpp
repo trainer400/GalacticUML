@@ -63,11 +63,12 @@ void ClassDiagramView::draw(DrawContext &p_context) {
       m_class_view.handleAddAttribute(uml, p_context);
       m_class_view.handleAddMethod(uml, p_context);
       m_class_view.handleTitleChange(uml, p_context);
-      // Resolve the class and its resize grips before picking a member row
+
+      // Pick rows in the current selection before a drag press selects a different class
       m_class_view.handleResize(uml, p_context);
-      m_class_view.handleDrag(uml, p_context);
       m_class_view.handleMethodChange(uml, p_context);
       m_class_view.handleAttributeChange(uml, p_context);
+      m_class_view.handleDrag(uml, p_context);
       for (const auto &[id, source] : uml.getClasses()) {
         for (const auto &relation : source.getRelations()) {
           m_relation_view.drawRelation(id, relation, uml);

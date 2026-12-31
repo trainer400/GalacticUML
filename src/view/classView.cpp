@@ -375,7 +375,7 @@ void ClassView::handleDrag(model::UML &p_uml, DrawContext &p_context) {
   const glm::vec2 cursor(mouse.x, mouse.y);
   if (!m_modified_class) {
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-      // A click outside the settings popup can select another declaration immediately
+      // A click outside the settings popup can select another class immediately
       if (const auto *value = hoveredClass(p_uml, ClassTarget::Body, ImGuiHoveredFlags_AllowWhenBlockedByPopup)) {
         m_modified_class = value->getID();
         m_resize_offset  = glm::vec2(0);
@@ -421,8 +421,9 @@ void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
     return;
   }
 
-  // A new press picks an edge first, then handleDrag checks the interior
-  const bool active = ImGui::IsMouseDown(button) || ImGui::IsMouseReleased(button);
+  // Keep the previous ID until we know which class received the press
+  const auto previous = m_modified_class;
+  const bool active   = ImGui::IsMouseDown(button) || ImGui::IsMouseReleased(button);
   if (pressed || ImGui::IsKeyPressed(ImGuiKey_Escape) || (active && !ImGui::IsMousePosValid()) ||
       (m_modified_class && !p_uml.getClasses().contains(*m_modified_class))) {
     m_modified_class.reset();
@@ -435,7 +436,7 @@ void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
 
   // Keep the selection after release while allowing hover feedback on every class
   if (!m_modified_class || !active) {
-    if (!ImGui::IsWindowHovered() || !ImGui::IsMousePosValid()) {
+    if ((!canvas_click && !ImGui::IsWindowHovered()) || !ImGui::IsMousePosValid()) {
       return;
     }
 
@@ -460,10 +461,13 @@ void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
       }
       if (offset != glm::vec2(0)) {
         resizeCursor(offset);
-        if (ImGui::IsMouseClicked(button)) {
-          m_modified_class = id;
-          m_resize_offset  = offset;
-        }
+      }
+
+      // Only a previously selected class can receive a row click
+      if (pressed && (offset != glm::vec2(0) || previous == id)) {
+        m_modified_class = id;
+        m_resize_offset  = offset;
+        m_drag_offset    = cursor - glm::vec2(value.getPos());
       }
       return;
     }
@@ -708,7 +712,7 @@ static void positionMemberEditor(const model::Class &p_class, size_t p_index, bo
 }
 
 /**
- * @brief Select a row on the first click and open its settings on the second
+ * @brief Select a row in the active class and open its settings on double click
  */
 static void handleMemberChange(model::UML &p_uml, DrawContext &p_context, size_t p_class_id, std::optional<size_t> &p_index, bool p_methods) {
   if (!p_index && !ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {

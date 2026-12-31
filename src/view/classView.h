@@ -51,12 +51,12 @@ public:
   void handleResize(model::UML &p_uml, DrawContext &p_context);
 
   /**
-   * @brief Select a method on click and edit it on double click
+   * @brief Select a method in the active class and edit it on double click
    */
   void handleMethodChange(model::UML &p_uml, DrawContext &p_context);
 
   /**
-   * @brief Select an attribute on click and edit it on double click
+   * @brief Select an attribute in the active class and edit it on double click
    */
   void handleAttributeChange(model::UML &p_uml, DrawContext &p_context);
 
