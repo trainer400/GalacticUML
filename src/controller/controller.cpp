@@ -29,6 +29,28 @@ static Edit removeAt(auto &p_items, size_t p_index) {
   return Edit::Changed;
 }
 
+/**
+ * @brief Move a declaration to its final index without disturbing unrelated rows
+ */
+static Edit moveToIndex(auto &p_items, size_t p_from, size_t p_to) {
+  if (p_from >= p_items.size() || p_to >= p_items.size()) {
+    return Edit::Rejected;
+  }
+  if (p_from == p_to) {
+    return Edit::Unchanged;
+  }
+
+  // Rotate only the affected range so the intervening rows shift by one
+  const auto from = p_items.begin() + p_from;
+  const auto to   = p_items.begin() + p_to;
+  if (p_from < p_to) {
+    std::rotate(from, from + 1, to + 1);
+  } else {
+    std::rotate(to, from, from + 1);
+  }
+  return Edit::Changed;
+}
+
 // Attributes and parameters have unique names within their respective lists
 static Edit appendVariable(auto &p_items, std::string &p_name) {
   if (std::ranges::find(p_items, p_name, &model::Variable::getName) != p_items.end()) {
@@ -201,6 +223,10 @@ bool Controller::changeMethodProtection(size_t p_id, size_t p_method_idx, model:
   });
 }
 
+bool Controller::changeMethodPosition(size_t p_id, size_t p_method_idx, size_t p_new_method_idx) {
+  return editClass(p_id, [&](model::Class &p_class) { return moveToIndex(p_class.getMethods(), p_method_idx, p_new_method_idx); });
+}
+
 bool Controller::setMethodStatic(size_t p_id, size_t p_method_idx, bool p_static) {
   return editMethod(p_id, p_method_idx,
                     [&](model::Method &p_method) { return setValue(p_method, &model::Method::isStatic, &model::Method::setStatic, p_static); });
@@ -234,6 +260,10 @@ bool Controller::changeAttributeProtection(size_t p_id, size_t p_attribute_idx, 
     }
     return setValue(p_attributes[p_attribute_idx], &model::Attribute::getProtection, &model::Attribute::setProtection, p_new_protection);
   });
+}
+
+bool Controller::changeAttributePosition(size_t p_id, size_t p_attribute_idx, size_t p_new_attribute_idx) {
+  return editAttributes(p_id, [&](auto &p_attributes) { return moveToIndex(p_attributes, p_attribute_idx, p_new_attribute_idx); });
 }
 
 bool Controller::addParameter(size_t p_id, size_t p_method_idx, std::string p_new_param_name) {

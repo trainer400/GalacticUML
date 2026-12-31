@@ -109,6 +109,65 @@ TEST_CASE("Attribute names are unique within each class") {
   CHECK(attributes[0].getProtection() == model::MemberProtection::PUBLIC);
 }
 
+TEST_CASE("Reordering declarations preserves overloads and the order of intervening rows") {
+  controller::Controller controller;
+  const auto id = controller.addClass("File").value();
+  REQUIRE(controller.addMethod(id, "read"));
+  REQUIRE(controller.addParameter(id, 0, "length"));
+  REQUIRE(controller.addMethod(id, "read"));
+  REQUIRE(controller.addMethod(id, "close"));
+  REQUIRE(controller.addAttribute(id, "path"));
+  REQUIRE(controller.addAttribute(id, "size"));
+  REQUIRE(controller.addAttribute(id, "open"));
+  REQUIRE(controller.changeAttributeType(id, 2, "bool"));
+  const auto original = controller.getUML();
+
+  // Move the parameterized overload past both other methods
+  REQUIRE(controller.changeMethodPosition(id, 0, 2));
+  CHECK(controller.changedFromLastGet());
+  const auto methods = controller.getUML().getClass(id).value().getMethods();
+  REQUIRE(methods.size() == 3);
+  CHECK(methods[0].getName() == "read");
+  CHECK(methods[0].getParamList().empty());
+  CHECK(methods[1].getName() == "close");
+  CHECK(methods[2].getName() == "read");
+  REQUIRE(methods[2].getParamList().size() == 1);
+  CHECK(methods[2].getParamList()[0].getName() == "length");
+
+  // Move the typed attribute to the front
+  REQUIRE(controller.changeAttributePosition(id, 2, 0));
+  CHECK(controller.changedFromLastGet());
+  const auto attributes = controller.getUML().getClass(id).value().getAttributes();
+  REQUIRE(attributes.size() == 3);
+  CHECK(attributes[0].getName() == "open");
+  CHECK(attributes[0].getType() == "bool");
+  CHECK(attributes[1].getName() == "path");
+  CHECK(attributes[2].getName() == "size");
+
+  // Reversing both moves restores the complete diagram
+  REQUIRE(controller.changeMethodPosition(id, 2, 0));
+  REQUIRE(controller.changeAttributePosition(id, 0, 2));
+  CHECK(controller.getUML().toJSON() == original.toJSON());
+}
+
+TEST_CASE("Reordering validates both indices before accepting an unchanged position") {
+  controller::Controller controller;
+  const auto id = controller.addClass("Point").value();
+  REQUIRE(controller.addMethod(id, "draw"));
+  REQUIRE(controller.addAttribute(id, "x"));
+  const auto original = controller.getUML();
+
+  for (auto move : { &controller::Controller::changeMethodPosition, &controller::Controller::changeAttributePosition }) {
+    CHECK((controller.*move)(id, 0, 0));
+    CHECK_FALSE((controller.*move)(id + 1, 0, 0));
+    CHECK_FALSE((controller.*move)(id, 1, 0));
+    CHECK_FALSE((controller.*move)(id, 0, 1));
+    CHECK_FALSE((controller.*move)(id, 1, 1));
+    CHECK_FALSE(controller.changedFromLastGet());
+  }
+  CHECK(controller.getUML().toJSON() == original.toJSON());
+}
+
 TEST_CASE("Parameter edits are scoped to a single overload") {
   controller::Controller controller;
   const auto id = controller.addClass("File").value();

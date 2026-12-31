@@ -139,6 +139,16 @@ public:
   bool changeMethodProtection(size_t p_id, size_t p_method_idx, model::MemberProtection p_new_protection);
 
   /**
+   * @brief Move one method while preserving the order of the other methods
+   *
+   * @param p_id Class ID
+   * @param p_method_idx Current method index
+   * @param p_new_method_idx Final method index
+   * @return True on success or false for an invalid ID or index
+   */
+  bool changeMethodPosition(size_t p_id, size_t p_method_idx, size_t p_new_method_idx);
+
+  /**
    * @brief Set the static qualifier of a method
    *
    * @param p_id Class ID
@@ -195,6 +205,16 @@ public:
    * @return True on success or false for an invalid ID or index
    */
   bool changeAttributeProtection(size_t p_id, size_t p_attribute_idx, model::MemberProtection p_new_protection);
+
+  /**
+   * @brief Move one attribute while preserving the order of the other attributes
+   *
+   * @param p_id Class ID
+   * @param p_attribute_idx Current attribute index
+   * @param p_new_attribute_idx Final attribute index
+   * @return True on success or false for an invalid ID or index
+   */
+  bool changeAttributePosition(size_t p_id, size_t p_attribute_idx, size_t p_new_attribute_idx);
 
   /**
    * @brief Append a parameter with a unique name in its method
