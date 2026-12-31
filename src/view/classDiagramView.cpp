@@ -70,11 +70,15 @@ void ClassDiagramView::draw(DrawContext &p_context) {
       m_class_view.handleAttributeChange(uml, p_context);
       m_class_view.handleDrag(uml, p_context);
 
-      // Leave Delete to text fields and settings popups, and ignore key repeats
-      if (ImGui::IsKeyPressed(ImGuiKey_Delete, false) && ImGui::IsWindowFocused() && !io.WantTextInput &&
-          !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
-        m_class_view.handleRemoveAttribute(uml, p_context);
-        m_class_view.handleRemoveMethod(uml, p_context);
+      // Leave member shortcuts to the focused diagram while no editor is active
+      if (ImGui::IsWindowFocused() && !io.WantTextInput && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
+        if (ImGui::IsKeyPressed(ImGuiKey_Delete, false)) {
+          m_class_view.handleRemoveAttribute(uml, p_context);
+          m_class_view.handleRemoveMethod(uml, p_context);
+        } else if (io.KeyCtrl) {
+          m_class_view.handleChangeAttributePosition(uml, p_context);
+          m_class_view.handleChangeMethodPosition(uml, p_context);
+        }
       }
 
       for (const auto &[id, source] : uml.getClasses()) {

@@ -232,8 +232,10 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
                                    { "handleAddAttribute", { uml_arg, context } },
                                    { "handleAddMethod", { uml_arg, context } },
                                    { "handleRemoveAttribute", { uml_arg, context } },
-                                   { "handleRemoveMethod", { uml_arg, context } } });
-  const auto relation_view = box("RelationView", { 54, 80 }, 50, {}, { { "drawRelation", { source, relation_arg, uml_context } } });
+                                   { "handleRemoveMethod", { uml_arg, context } },
+                                   { "handleChangeAttributePosition", { uml_arg, context } },
+                                   { "handleChangeMethodPosition", { uml_arg, context } } });
+  const auto relation_view = box("RelationView", { 54, 86 }, 50, {}, { { "drawRelation", { source, relation_arg, uml_context } } });
   const auto diagram       = box("ClassDiagramView", { 14, 62 }, 34,
                                  { { "static constexpr size_t", "DOT_SPACING = 1" },
                                    { "Vec2", "m_view_dim" },

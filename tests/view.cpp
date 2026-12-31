@@ -517,6 +517,102 @@ TEST_CASE_METHOD(DiagramFrame, "Only an already selected class accepts a single 
   }
 }
 
+TEST_CASE_METHOD(DiagramFrame, "Plain arrows select declarations in order without changing the diagram") {
+  auto &io = ImGui::GetIO();
+  io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+  const size_t id = controller.addClass("Point").value();
+  REQUIRE(controller.addAttribute(id, "x"));
+  REQUIRE(controller.addMethod(id, "move"));
+  const auto original = controller.getUML();
+  draw();
+
+  const auto press = [&](ImGuiKey p_key, float p_top) {
+    io.AddKeyEvent(p_key, true);
+    CHECK(highlighted(p_top));
+    CHECK_FALSE(controller.changedFromLastGet());
+    io.AddKeyEvent(p_key, false);
+    draw();
+  };
+
+  click({ 60, 16 });
+  SECTION("Down starts at the first row and both directions stop at the ends") {
+    press(ImGuiKey_DownArrow, 36);
+    press(ImGuiKey_DownArrow, 68);
+    press(ImGuiKey_DownArrow, 68);
+    press(ImGuiKey_UpArrow, 36);
+    press(ImGuiKey_UpArrow, 36);
+    CHECK(controller.getUML().toJSON() == original.toJSON());
+  }
+  SECTION("Up starts at the last row and Delete acts on that selection") {
+    press(ImGuiKey_UpArrow, 68);
+    io.AddKeyEvent(ImGuiKey_Delete, true);
+    draw();
+    io.AddKeyEvent(ImGuiKey_Delete, false);
+    draw();
+    CHECK(controller.getUML().getClass(id)->getMethods().empty());
+    press(ImGuiKey_UpArrow, 36);
+  }
+  SECTION("An empty attribute compartment is skipped") {
+    REQUIRE(controller.removeAttribute(id, 0));
+    press(ImGuiKey_DownArrow, 68);
+    press(ImGuiKey_UpArrow, 68);
+  }
+  SECTION("An empty class has no row to select") {
+    REQUIRE(controller.removeAttribute(id, 0));
+    REQUIRE(controller.removeMethod(id, 0));
+    io.AddKeyEvent(ImGuiKey_UpArrow, true);
+    CHECK_FALSE(highlighted(36));
+    CHECK_FALSE(controller.changedFromLastGet());
+  }
+}
+
+TEST_CASE_METHOD(DiagramFrame, "Ctrl and vertical arrows move the highlighted declaration within its compartment") {
+  const bool method = GENERATE(false, true);
+  const size_t id   = controller.addClass("Point").value();
+  REQUIRE(controller.addAttribute(id, "x"));
+  REQUIRE(controller.addAttribute(id, "y"));
+  REQUIRE(controller.addMethod(id, "move"));
+  REQUIRE(controller.addMethod(id, "move"));
+  REQUIRE(controller.addParameter(id, 0, "offset"));
+  draw();
+
+  // Inspect the highlight and change flag on the same frame as the key press
+  auto &io           = ImGui::GetIO();
+  const float first  = method ? 92 : 36;
+  const float second = first + 24;
+  const auto press   = [&](ImGuiKey p_key, float p_top, bool p_changed) {
+    io.AddKeyEvent(p_key, true);
+    CHECK(highlighted(p_top));
+    CHECK(controller.changedFromLastGet() == p_changed);
+    io.AddKeyEvent(p_key, false);
+    draw();
+  };
+
+  // Plain arrows move the highlight and Ctrl moves the selected declaration
+  click({ 60, 16 });
+  click({ 60, first + 12 });
+  REQUIRE(highlighted(first));
+  press(ImGuiKey_DownArrow, second, false);
+  press(ImGuiKey_UpArrow, first, false);
+  io.AddKeyEvent(ImGuiMod_Ctrl, true);
+  press(ImGuiKey_UpArrow, first, false);
+  press(ImGuiKey_DownArrow, second, true);
+  press(ImGuiKey_DownArrow, second, false);
+
+  // Only the selected list changes, including when both overloads have the same name
+  const auto moved = controller.getUML().getClass(id).value();
+  CHECK(moved.getAttributes()[0].getName() == (method ? "x" : "y"));
+  CHECK(moved.getAttributes()[1].getName() == (method ? "y" : "x"));
+  CHECK(moved.getMethods()[0].getParamList().empty() == method);
+  CHECK(moved.getMethods()[1].getParamList().empty() == !method);
+
+  press(ImGuiKey_UpArrow, first, true);
+  io.AddKeyEvent(ImGuiMod_Ctrl, false);
+  const auto restored = controller.getUML().getClass(id).value();
+  CHECK(restored.getAttributes()[0].getName() == "x");
+  CHECK(restored.getMethods()[0].getParamList().size() == 1);
+}
+
 TEST_CASE_METHOD(DiagramFrame, "Delete removes only the highlighted declaration and keeps the class selected") {
   const size_t id = controller.addClass("Point").value();
   REQUIRE(controller.addAttribute(id, "x"));
@@ -674,6 +770,19 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking an overload highlights and edits
     CHECK(remaining[0].getName() == "x");
     CHECK(remaining[1].getName() == "param2");
     CHECK(highlighted(92));
+  }
+  SECTION("Plain arrows leave the selected method in place while settings are open") {
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_UpArrow, true);
+    CHECK(highlighted(92));
+    CHECK_FALSE(controller.changedFromLastGet());
+  }
+  SECTION("Ctrl and arrows leave the method in place while settings are open") {
+    auto &io = ImGui::GetIO();
+    io.AddKeyEvent(ImGuiMod_Ctrl, true);
+    io.AddKeyEvent(ImGuiKey_UpArrow, true);
+    CHECK(highlighted(92));
+    CHECK_FALSE(controller.changedFromLastGet());
+    CHECK(controller.getUML().getClass(id)->getMethods()[1].getParamList().size() == 1);
   }
   SECTION("Delete leaves the method intact while settings are open") {
     ImGui::GetIO().AddKeyEvent(ImGuiKey_Delete, true);

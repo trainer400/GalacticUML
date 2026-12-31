@@ -406,6 +406,51 @@ void ClassView::handleRemoveMethod(model::UML &p_uml, DrawContext &p_context) {
   m_changed_method.reset();
 }
 
+/**
+ * @brief Move within the selected compartment and keep the highlight on the same declaration
+ */
+static void moveMember(auto &p_members, size_t &p_index, auto p_move) {
+  const bool up   = ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_UpArrow);
+  const bool down = ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_DownArrow);
+  if (up == down || p_index >= p_members.size() || (up && p_index == 0) || (down && p_index + 1 == p_members.size())) {
+    return;
+  }
+
+  const size_t next = up ? p_index - 1 : p_index + 1;
+  if (!p_move(next)) {
+    ImGui::SetTooltip("Could not move member");
+    return;
+  }
+
+  // Reflect the controller edit in the snapshot drawn this frame
+  std::swap(p_members[p_index], p_members[next]);
+  p_index = next;
+}
+
+void ClassView::handleChangeAttributePosition(model::UML &p_uml, DrawContext &p_context) {
+  if (!m_modified_class || !m_changed_attribute) {
+    return;
+  }
+  const auto target     = p_uml.getClass(*m_modified_class);
+  const auto controller = p_context.getController();
+  if (target && controller) {
+    moveMember(target->get().getAttributes(), *m_changed_attribute,
+               [&](size_t p_next) { return controller->get().changeAttributePosition(*m_modified_class, *m_changed_attribute, p_next); });
+  }
+}
+
+void ClassView::handleChangeMethodPosition(model::UML &p_uml, DrawContext &p_context) {
+  if (!m_modified_class || !m_changed_method) {
+    return;
+  }
+  const auto target     = p_uml.getClass(*m_modified_class);
+  const auto controller = p_context.getController();
+  if (target && controller) {
+    moveMember(target->get().getMethods(), *m_changed_method,
+               [&](size_t p_next) { return controller->get().changeMethodPosition(*m_modified_class, *m_changed_method, p_next); });
+  }
+}
+
 void ClassView::handleDrag(model::UML &p_uml, DrawContext &p_context) {
   if (m_changed_title || (m_modified_class && (memberEditorOpen() || m_resize_offset != glm::vec2(0) || m_drag_offset == NO_GRAB))) {
     return;
@@ -454,6 +499,36 @@ static void resizeCursor(glm::vec2 p_offset) {
   }
 }
 
+/**
+ * @brief Traverse declarations in display order, skipping empty compartments
+ */
+static void selectAdjacentMember(const model::Class &p_class, std::optional<size_t> &p_attribute, std::optional<size_t> &p_method, bool p_up) {
+  const size_t attributes = p_class.getAttributes().size();
+  const size_t total      = attributes + p_class.getMethods().size();
+  if (total == 0) {
+    return;
+  }
+
+  // Start at the nearest end when only the class is selected
+  size_t row = p_up ? total - 1 : 0;
+  if (p_attribute || p_method) {
+    row = p_attribute ? *p_attribute : attributes + *p_method;
+    if ((p_up && row == 0) || (!p_up && row + 1 >= total)) {
+      return;
+    }
+    row = p_up ? row - 1 : row + 1;
+  }
+
+  // Store the index relative to the selected compartment
+  if (row < attributes) {
+    p_attribute = row;
+    p_method.reset();
+  } else {
+    p_method = row - attributes;
+    p_attribute.reset();
+  }
+}
+
 void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
   constexpr auto button   = ImGuiMouseButton_Left;
   const bool pressed      = ImGui::IsMouseClicked(button);
@@ -470,6 +545,15 @@ void ClassView::handleResize(model::UML &p_uml, DrawContext &p_context) {
     m_modified_class.reset();
     m_changed_method.reset();
     m_changed_attribute.reset();
+  }
+
+  // Plain arrows change the selection without editing the diagram
+  if (m_modified_class && !active && ImGui::IsWindowFocused() && !ImGui::GetIO().WantTextInput && ImGui::GetIO().KeyMods == 0) {
+    const bool up   = ImGui::IsKeyPressed(ImGuiKey_UpArrow);
+    const bool down = ImGui::IsKeyPressed(ImGuiKey_DownArrow);
+    if (up != down) {
+      selectAdjacentMember(p_uml.getClasses().at(*m_modified_class), m_changed_attribute, m_changed_method, up);
+    }
   }
 
   const ImPlotPoint mouse = ImPlot::GetPlotMousePos();

@@ -85,6 +85,16 @@ public:
    */
   void handleRemoveMethod(model::UML &p_uml, DrawContext &p_context);
 
+  /**
+   * @brief Move the selected attribute one row with Ctrl+Up or Ctrl+Down
+   */
+  void handleChangeAttributePosition(model::UML &p_uml, DrawContext &p_context);
+
+  /**
+   * @brief Move the selected method one row with Ctrl+Up or Ctrl+Down
+   */
+  void handleChangeMethodPosition(model::UML &p_uml, DrawContext &p_context);
+
 private:
   std::optional<size_t> m_changed_method;
   std::optional<size_t> m_changed_attribute;
