@@ -286,6 +286,30 @@ void RelationView::handleRemoveJoint(model::UML &p_uml, DrawContext &p_context) 
   m_selected_joint.reset();
 }
 
+void RelationView::handleRemoveRelation(model::UML &p_uml, DrawContext &p_context) {
+  if (!m_selected_relation || !ImGui::IsKeyPressed(ImGuiKey_Delete, false)) {
+    return;
+  }
+
+  // A single key press must never delete both a joint and its connector
+  if (m_selected_joint) {
+    handleRemoveJoint(p_uml, p_context);
+    return;
+  }
+
+  // The controller addresses relations by endpoints, the snapshot by ID
+  const auto [source, relation] = findRelation(p_uml, *m_selected_relation);
+  if (relation) {
+    const auto controller = p_context.getController();
+    if (!controller || !controller->get().removeRelation(source->getID(), relation->getDestination())) {
+      ImGui::SetTooltip("Could not remove relation");
+      return;
+    }
+    source->removeRelation(*m_selected_relation);
+  }
+  m_selected_relation.reset();
+}
+
 /**
  * @brief Draw the path and its UML marker beneath any joint handles
  */

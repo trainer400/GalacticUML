@@ -99,7 +99,7 @@ void ClassDiagramView::draw(DrawContext &p_context) {
       // Leave shortcuts to the focused diagram while no editor is active
       if (ImGui::IsWindowFocused() && !io.WantTextInput && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
         if (ImGui::IsKeyPressed(ImGuiKey_Delete, false)) {
-          m_relation_view.handleRemoveJoint(uml, p_context);
+          m_relation_view.handleRemoveRelation(uml, p_context);
           m_class_view.handleRemoveClass(uml, p_context);
         } else if (io.KeyCtrl) {
           m_class_view.handleChangeAttributePosition(uml, p_context);

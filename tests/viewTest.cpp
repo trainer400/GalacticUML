@@ -244,7 +244,8 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
           { { "drawRelation", { relation_arg, uml_arg, context } },
             { "handleAddJoint", { uml_arg, context } },
             { "handleDragJoint", { uml_arg, context } },
-            { "handleRemoveJoint", { uml_arg, context } } });
+            { "handleRemoveJoint", { uml_arg, context } },
+            { "handleRemoveRelation", { uml_arg, context } } });
   const auto diagram =
       box("ClassDiagramView", { 14, 62 }, 34,
           { { "static constexpr size_t", "DOT_SPACING = 1" },

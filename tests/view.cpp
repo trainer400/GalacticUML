@@ -826,6 +826,31 @@ TEST_CASE_METHOD(DiagramFrame, "A connector selects, previews and commits indivi
   }
 }
 
+TEST_CASE_METHOD(DiagramFrame, "Delete removes only the selected connector when no joint is selected") {
+  const size_t a = controller.addClass("Source").value();
+  const size_t b = controller.addClass("Target").value();
+  REQUIRE(controller.changeClassPos(a, { 0, 6 }));
+  REQUIRE(controller.changeClassPos(b, { 28, 6 }));
+  REQUIRE(controller.addRelation(a, a, model::RelationType::DEPENDENCY));
+  REQUIRE(controller.addRelation(a, b, model::RelationType::GENERALIZATION));
+  if (GENERATE(false, true)) {
+    REQUIRE(controller.changeRelationJoints(a, b, { { 20, 9 } }));
+  }
+  draw();
+
+  // Transfer selection from the source class to the segment before the optional joint
+  click({ 60, 140 });
+  click({ 280, 144 });
+  ImGui::GetIO().AddKeyEvent(ImGuiKey_Delete, true);
+  draw();
+  const auto uml = controller.getUML();
+  REQUIRE(uml.getClass(a));
+  REQUIRE(uml.getClass(b));
+  const auto &relations = uml.getClass(a)->get().getRelations();
+  REQUIRE(relations.size() == 1);
+  CHECK(relations.front().getDestination() == a);
+}
+
 TEST_CASE_METHOD(DiagramFrame, "A self-relation accepts a joint on its return segment and restores its loop after deletion") {
   const size_t id = controller.addClass("Loop").value();
   REQUIRE(controller.changeClassPos(id, { 0, 6 }));

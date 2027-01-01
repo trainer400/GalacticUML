@@ -41,6 +41,11 @@ public:
    */
   void handleRemoveJoint(model::UML &p_uml, DrawContext &p_context);
 
+  /**
+   * @brief Delete the selected relation unless a joint takes priority
+   */
+  void handleRemoveRelation(model::UML &p_uml, DrawContext &p_context);
+
 private:
   std::optional<size_t> m_selected_relation;
   std::optional<size_t> m_selected_joint;
