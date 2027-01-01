@@ -1137,9 +1137,10 @@ void ClassView::drawClass(model::Class p_class, model::UML &p_uml, DrawContext &
   }
   draw->Flags = flags;
 
-  // Reveal each button one radius before the pointer reaches its clickable edge
+  // Hide separator buttons while a class is grabbed for moving or resizing
   const bool editing = memberEditorOpen();
-  if (p_context.getController() && !editing && !m_changed_title && ImGui::IsWindowHovered()) {
+  const bool grabbed = m_modified_class && ImGui::IsMouseDown(ImGuiMouseButton_Left) && (m_resize_offset != glm::vec2(0) || m_drag_offset != NO_GRAB);
+  if (p_context.getController() && !editing && !m_changed_title && !grabbed && ImGui::IsWindowHovered()) {
     const float radius = buttonRadius(max.x - min.x, scale);
     const auto button  = [&](float p_y, ClassTarget p_target) {
       const ImVec2 center  = buttonCenter(min, max, p_y, radius);

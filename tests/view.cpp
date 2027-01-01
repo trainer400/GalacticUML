@@ -254,6 +254,27 @@ TEST_CASE_METHOD(DiagramFrame, "Each separator button appears on approach and di
   const auto front = controller.addClass("Front").value();
   REQUIRE(controller.changeClassPos(front, { 8, 0 }));
   CHECK(visible(192, 32) == 0);
+
+  auto &io = ImGui::GetIO();
+  SECTION("Resizing past both separators hides the buttons until release") {
+    CHECK(visible(336, 32) == 1);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    CHECK(visible(336, 32) == 0);
+    CHECK(visible(368, 64) == 0);
+    CHECK(ImGui::GetMouseCursor() == ImGuiMouseCursor_ResizeEW);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    CHECK(visible(368, 64) == 2);
+  }
+
+  SECTION("Dragging the class beside a separator button hides it until release") {
+    CHECK(visible(304, 32) == 1);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    CHECK(visible(304, 32) == 0);
+    CHECK(visible(336, 32) == 0);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    CHECK(visible(336, 32) == 1);
+    CHECK(controller.getUML().getClass(front)->getPos() == glm::ivec2(10, 0));
+  }
 }
 
 TEST_CASE_METHOD(DiagramFrame, "The separator buttons add distinct declarations and follow the attribute rows") {
