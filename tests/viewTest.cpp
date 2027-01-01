@@ -123,12 +123,15 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
                             { "clearProtection" } });
 
   const auto relation =
-      box("Relation", { 57, 25 }, 32, { { "size_t", "m_relation_id" }, { "size_t", "m_relation_dest" }, { "RelationType", "m_type" } },
+      box("Relation", { 57, 25 }, 32,
+          { { "size_t", "m_relation_id" }, { "size_t", "m_relation_dest" }, { "RelationType", "m_type" }, { "Vec2[]", "m_joints" } },
           { { "getID" },
             { "getDestination" },
             { "getType" },
+            { "getJoints" },
             { "setDestination", { { "size_t", "p_new_destination" } } },
-            { "setType", { { "RelationType", "p_new_type" } } } });
+            { "setType", { { "RelationType", "p_new_type" } } },
+            { "setJoints", { { "Vec2[]", "p_new_joints" } } } });
 
   const Field relation_id{ "size_t", "p_relation_id" };
   const auto klass = box("Class", { 96, 4 }, 64,
@@ -203,40 +206,45 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
             { "setParameterConst", { id, method_index, parameter_index, { "bool", "p_const" } }, "bool" },
             { "addRelation", { from, to, { "RelationType", "p_type" } }, "bool" },
             { "removeRelation", { from, to }, "bool" },
-            { "changeRelationType", { from, to, { "RelationType", "p_new_type" } }, "bool" } });
+            { "changeRelationType", { from, to, { "RelationType", "p_new_type" } }, "bool" },
+            { "changeRelationJoints", { from, to, { "Vec2[]", "p_new_joints" } }, "bool" } });
 
   // Preserve the pictured view signatures as sample data
   const Field context{ "DrawContext&", "p_context" };
   const Field uml_arg{ "UML&", "p_uml" };
-  const Field uml_context{ "UML&", "p_context" };
   const Field class_arg{ "Class", "p_class" };
-  const Field source{ "size_t", "p_id_src" };
-  const Field relation_arg{ "Relation", "p_relation" };
-  const auto draw_context  = box("DrawContext", { 5, 4 }, 52, { { "Controller*", "m_controller" } },
-                                 { { "getController", {}, "std::optional<std::reference_wrapper<Controller>>" } });
-  const auto drawable      = box("<<Interface>> DrawableElement", { 18, 24 }, 26, {}, { { "draw", { context } } });
-  const auto class_view    = box("ClassView", { 54, 50 }, 50,
-                                 { { "std::optional<size_t>", "m_changed_method" },
-                                   { "std::optional<size_t>", "m_changed_attribute" },
-                                   { "std::optional<size_t>", "m_modified_class" },
-                                   { "std::optional<std::string>", "m_changed_title" },
-                                   { "Vec2", "m_drag_offset" },
-                                   { "Vec2", "m_resize_offset" },
-                                   { "ImFont*", "m_font" } },
-                                 { { "drawClass", { class_arg, uml_arg, context } },
-                                   { "handleDrag", { uml_arg, context } },
-                                   { "handleResize", { uml_arg, context } },
-                                   { "handleMethodChange", { uml_arg, context } },
-                                   { "handleAttributeChange", { uml_arg, context } },
-                                   { "handleTitleChange", { uml_arg, context } },
-                                   { "handleAddAttribute", { uml_arg, context } },
-                                   { "handleAddMethod", { uml_arg, context } },
-                                   { "handleRemoveAttribute", { uml_arg, context } },
-                                   { "handleRemoveMethod", { uml_arg, context } },
-                                   { "handleChangeAttributePosition", { uml_arg, context } },
-                                   { "handleChangeMethodPosition", { uml_arg, context } },
-                                   { "handleRemoveClass", { uml_arg, context } } });
-  const auto relation_view = box("RelationView", { 54, 88 }, 50, {}, { { "drawRelation", { source, relation_arg, uml_context } } });
+  const Field relation_arg{ "Relation&", "p_relation" };
+  const auto draw_context = box("DrawContext", { 5, 4 }, 52, { { "Controller*", "m_controller" } },
+                                { { "getController", {}, "std::optional<std::reference_wrapper<Controller>>" } });
+  const auto drawable     = box("<<Interface>> DrawableElement", { 18, 24 }, 26, {}, { { "draw", { context } } });
+  const auto class_view   = box("ClassView", { 54, 50 }, 50,
+                                { { "std::optional<size_t>", "m_changed_method" },
+                                  { "std::optional<size_t>", "m_changed_attribute" },
+                                  { "std::optional<size_t>", "m_modified_class" },
+                                  { "std::optional<std::string>", "m_changed_title" },
+                                  { "Vec2", "m_drag_offset" },
+                                  { "Vec2", "m_resize_offset" },
+                                  { "ImFont*", "m_font" } },
+                                { { "drawClass", { class_arg, uml_arg, context } },
+                                  { "handleDrag", { uml_arg, context } },
+                                  { "handleResize", { uml_arg, context } },
+                                  { "handleMethodChange", { uml_arg, context } },
+                                  { "handleAttributeChange", { uml_arg, context } },
+                                  { "handleTitleChange", { uml_arg, context } },
+                                  { "handleAddAttribute", { uml_arg, context } },
+                                  { "handleAddMethod", { uml_arg, context } },
+                                  { "handleRemoveAttribute", { uml_arg, context } },
+                                  { "handleRemoveMethod", { uml_arg, context } },
+                                  { "handleChangeAttributePosition", { uml_arg, context } },
+                                  { "handleChangeMethodPosition", { uml_arg, context } },
+                                  { "handleRemoveClass", { uml_arg, context } } });
+  const auto relation_view =
+      box("RelationView", { 54, 88 }, 50,
+          { { "std::optional<size_t>", "m_selected_relation" }, { "std::optional<size_t>", "m_selected_joint" }, { "Vec2", "m_drag_offset" } },
+          { { "drawRelation", { relation_arg, uml_arg, context } },
+            { "handleAddJoint", { uml_arg, context } },
+            { "handleDragJoint", { uml_arg, context } },
+            { "handleRemoveJoint", { uml_arg, context } } });
   const auto diagram =
       box("ClassDiagramView", { 14, 62 }, 34,
           { { "static constexpr size_t", "DOT_SPACING = 1" },
@@ -287,6 +295,9 @@ static void populate(controller::Controller &p_controller, view::ClassDiagramVie
   connect(gui, diagram, model::RelationType::COMPOSITION);
   connect(gui, controller, model::RelationType::COMPOSITION);
   connect(app, gui, model::RelationType::COMPOSITION);
+
+  // Route the GUI connector below RelationView with two editable bends
+  check(p_controller.changeRelationJoints(gui, controller, { { 49, 90 }, { 49, 107 } }), "GUI connector joints");
 
   // Show the entire diagram at startup, leaving pan and zoom to the viewer
   p_view.onViewUpdate({ 0, 0 }, { 240, 135 });

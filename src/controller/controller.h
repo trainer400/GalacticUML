@@ -6,6 +6,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace controller {
 
@@ -297,6 +298,13 @@ public:
    * @return True if the relation exists
    */
   bool changeRelationType(size_t p_from_id, size_t p_to_id, model::RelationType p_new_type);
+
+  /**
+   * @brief Replace the ordered joints of a directed relation
+   *
+   * @return True if the relation exists
+   */
+  bool changeRelationJoints(size_t p_from_id, size_t p_to_id, std::vector<glm::ivec2> p_new_joints);
 
   /**
    * @brief Replace the diagram only after validating the entire document

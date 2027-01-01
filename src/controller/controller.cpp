@@ -317,14 +317,24 @@ bool Controller::removeRelation(size_t p_from_id, size_t p_to_id) {
   return editClass(p_from_id, [&](model::Class &p_class) { return removeRelationTo(p_class, p_to_id) ? Edit::Changed : Edit::Rejected; });
 }
 
+/**
+ * @brief Resolve the unique outgoing relation to the requested destination
+ */
+static Edit setRelationValue(model::Class &p_class, size_t p_to_id, auto p_get, auto p_set, auto &p_value) {
+  auto &relations  = p_class.getRelations();
+  const auto found = std::ranges::find(relations, p_to_id, &model::Relation::getDestination);
+  return found == relations.end() ? Edit::Rejected : setValue(*found, p_get, p_set, p_value);
+}
+
 bool Controller::changeRelationType(size_t p_from_id, size_t p_to_id, model::RelationType p_new_type) {
   return editClass(p_from_id, [&](model::Class &p_class) {
-    auto &relations  = p_class.getRelations();
-    const auto found = std::ranges::find(relations, p_to_id, &model::Relation::getDestination);
-    if (found == relations.end()) {
-      return Edit::Rejected;
-    }
-    return setValue(*found, &model::Relation::getType, &model::Relation::setType, p_new_type);
+    return setRelationValue(p_class, p_to_id, &model::Relation::getType, &model::Relation::setType, p_new_type);
+  });
+}
+
+bool Controller::changeRelationJoints(size_t p_from_id, size_t p_to_id, std::vector<glm::ivec2> p_new_joints) {
+  return editClass(p_from_id, [&](model::Class &p_class) {
+    return setRelationValue(p_class, p_to_id, &model::Relation::getJoints, &model::Relation::setJoints, p_new_joints);
   });
 }
 

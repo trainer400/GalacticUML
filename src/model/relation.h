@@ -4,8 +4,10 @@
 #include "serializable.h"
 
 #include <cstddef>
+#include <glm/vec2.hpp>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace model {
 
@@ -43,6 +45,11 @@ public:
   RelationType getType() const;
 
   /**
+   * @brief Get the intermediate points in diagram units, ordered from source to destination
+   */
+  const std::vector<glm::ivec2> &getJoints() const;
+
+  /**
    * @brief Set the destination class ID
    *
    * @param p_new_destination New destination class ID
@@ -55,6 +62,11 @@ public:
    * @param p_new_type New relation type
    */
   void setType(RelationType p_new_type);
+
+  /**
+   * @brief Replace the intermediate points, leaving both endpoints attached to their classes
+   */
+  void setJoints(std::vector<glm::ivec2> p_new_joints);
 
   /**
    * @brief Serialize the relation to JSON
@@ -73,6 +85,7 @@ private:
   size_t m_relation_id;
   size_t m_relation_dest = 0;
   RelationType m_type    = RelationType::GENERALIZATION;
+  std::vector<glm::ivec2> m_joints;
 };
 
 } // namespace model

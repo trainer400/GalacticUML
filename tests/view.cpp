@@ -733,6 +733,118 @@ TEST_CASE_METHOD(DiagramFrame, "Double clicking a class, grip or relation never 
   }
 }
 
+TEST_CASE_METHOD(DiagramFrame, "A connector selects, previews and commits individual joints in path order") {
+  const size_t a = controller.addClass("Source").value();
+  const size_t b = controller.addClass("Target").value();
+  REQUIRE(controller.changeClassPos(a, { 0, 6 }));
+  REQUIRE(controller.changeClassPos(b, { 28, 6 }));
+  REQUIRE(controller.addRelation(a, b, model::RelationType::GENERALIZATION));
+  auto &io = ImGui::GetIO();
+  draw();
+
+  const auto joints     = [&] { return controller.getUML().getClass(a).value().getRelations().front().getJoints(); };
+  const auto selectedAt = [&](float p_x, float p_y) {
+    for (const auto &vertex : draw().VtxBuffer) {
+      if (vertex.col == IM_COL32(255, 218, 147, 255) && std::abs(vertex.pos.x - p_x) <= 4 && std::abs(vertex.pos.y - p_y) <= 4) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  click({ 320, 144 });
+  CHECK(joints().empty());
+  click({ 320, 144 });
+  REQUIRE(joints() == std::vector<glm::ivec2>{ { 20, 9 } });
+  REQUIRE(selectedAt(320, 144));
+  CHECK(controller.getUML().getClasses().size() == 2);
+
+  SECTION("Dragging preserves the grab offset and writes only on release") {
+    io.AddMousePosEvent(324, 144);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    draw();
+    io.AddMousePosEvent(327, 288);
+    REQUIRE(selectedAt(320, 288));
+    CHECK_FALSE(controller.changedFromLastGet());
+    CHECK(joints() == std::vector<glm::ivec2>{ { 20, 9 } });
+
+    SECTION("Escape discards the preview even while the mouse is held") {
+      io.AddKeyEvent(ImGuiKey_Escape, true);
+      draw();
+      io.AddKeyEvent(ImGuiKey_Escape, false);
+      io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+      draw();
+      CHECK(joints() == std::vector<glm::ivec2>{ { 20, 9 } });
+    }
+    SECTION("The release position determines the new joint") {
+      io.AddMousePosEvent(327, 304);
+      io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+      draw();
+      CHECK(controller.changedFromLastGet());
+      CHECK(joints() == std::vector<glm::ivec2>{ { 20, 19 } });
+      REQUIRE(selectedAt(320, 304));
+
+      // Split the first diagonal halfway between the source corner and the joint
+      click({ 264, 248 });
+      click({ 264, 248 });
+      REQUIRE(joints() == std::vector<glm::ivec2>{ { 17, 16 }, { 20, 19 } });
+      CHECK(controller.getUML().getClasses().size() == 2);
+    }
+  }
+
+  SECTION("Selecting a segment reveals its handles and Delete removes only the chosen joint") {
+    click({ 384, 144 });
+    click({ 384, 144 });
+    REQUIRE(joints() == std::vector<glm::ivec2>{ { 20, 9 }, { 24, 9 } });
+    click({ 320, 320 });
+    click({ 256, 144 });
+    CHECK_FALSE(selectedAt(320, 144));
+    const auto &list = draw();
+    CHECK(std::ranges::any_of(list.VtxBuffer, [](const ImDrawVert &p_v) {
+      return p_v.col == IM_COL32(130, 207, 240, 255) && p_v.pos.x > 316 && p_v.pos.x < 324 && p_v.pos.y > 146;
+    }));
+    click({ 320, 144 });
+    REQUIRE(selectedAt(320, 144));
+    io.AddKeyEvent(ImGuiKey_Delete, true);
+    draw();
+    io.AddKeyEvent(ImGuiKey_Delete, false);
+    draw();
+    REQUIRE(joints() == std::vector<glm::ivec2>{ { 24, 9 } });
+    CHECK(controller.getUML().getClasses().size() == 2);
+  }
+
+  SECTION("Pan and zoom preserve joint picking in diagram space") {
+    diagram.onViewUpdate({ 10, 4 }, { 25, 18.75f });
+    draw();
+    io.AddMousePosEvent(320, 160);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    draw();
+    io.AddMousePosEvent(352, 224);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    draw();
+    CHECK(joints() == std::vector<glm::ivec2>{ { 21, 11 } });
+  }
+}
+
+TEST_CASE_METHOD(DiagramFrame, "A self-relation accepts a joint on its return segment and restores its loop after deletion") {
+  const size_t id = controller.addClass("Loop").value();
+  REQUIRE(controller.changeClassPos(id, { 0, 6 }));
+  REQUIRE(controller.addRelation(id, id, model::RelationType::DEPENDENCY));
+  draw();
+  click({ 160, 64 });
+  click({ 160, 64 });
+  REQUIRE(controller.getUML().getClass(id).value().getRelations().front().getJoints() == std::vector<glm::ivec2>{ { 10, 4 } });
+
+  ImGui::GetIO().AddKeyEvent(ImGuiKey_Delete, true);
+  draw();
+  ImGui::GetIO().AddKeyEvent(ImGuiKey_Delete, false);
+  draw();
+  CHECK(controller.getUML().getClass(id).value().getRelations().front().getJoints().empty());
+  click({ 240, 96 });
+  click({ 240, 96 });
+  CHECK(controller.getUML().getClass(id).value().getRelations().front().getJoints() == std::vector<glm::ivec2>{ { 15, 6 } });
+}
+
 TEST_CASE_METHOD(DiagramFrame, "Delete removes the selected class and its relations only when no declaration is selected") {
   const size_t a = controller.addClass("Source").value();
   const size_t b = controller.addClass("Target").value();

@@ -220,6 +220,32 @@ TEST_CASE("Missing targets fail without changing the diagram") {
   CHECK_FALSE(controller.changedFromLastGet());
 }
 
+TEST_CASE("Joint edits affect only the requested directed relation and preserve earlier snapshots") {
+  controller::Controller controller;
+  const auto a = controller.addClass("A").value();
+  const auto b = controller.addClass("B").value();
+  REQUIRE(controller.addRelation(a, b, model::RelationType::USAGE));
+  REQUIRE(controller.addRelation(b, a, model::RelationType::DEPENDENCY));
+  const auto original = controller.getUML();
+  const std::vector<glm::ivec2> joints{ { -3, 5 }, { 7, 9 } };
+
+  CHECK_FALSE(controller.changeRelationJoints(a, a, joints));
+  CHECK_FALSE(controller.changeRelationJoints(b + 1, a, joints));
+  CHECK_FALSE(controller.changedFromLastGet());
+  REQUIRE(controller.changeRelationJoints(a, b, joints));
+  CHECK(controller.changedFromLastGet());
+
+  const auto edited    = controller.getUML();
+  const auto &relation = edited.getClasses().at(a).getRelations().front();
+  CHECK(relation.getJoints() == joints);
+  CHECK(relation.getType() == model::RelationType::USAGE);
+  CHECK(relation.getID() == original.getClasses().at(a).getRelations().front().getID());
+  CHECK(original.getClasses().at(a).getRelations().front().getJoints().empty());
+  CHECK(edited.getClasses().at(b).getRelations().front().getJoints().empty());
+  REQUIRE(controller.changeRelationJoints(a, b, joints));
+  CHECK_FALSE(controller.changedFromLastGet());
+}
+
 TEST_CASE("Relation edits preserve IDs and order and class removal cleans up incoming relations") {
   controller::Controller controller;
   controller.changeUMLName("Scene");

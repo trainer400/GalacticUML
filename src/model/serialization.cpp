@@ -41,6 +41,11 @@ static void to_json(nlohmann::json &p_json, const Relation &p_relation) {
   p_json = { { "relation_id", p_relation.getID() },
              { "relation_dest", p_relation.getDestination() },
              { "type", RELATION_TYPES.at(static_cast<size_t>(p_relation.getType())) } };
+
+  // Keep the original document format for automatic routes
+  for (const auto joint : p_relation.getJoints()) {
+    p_json["joints"].push_back({ joint.x, joint.y });
+  }
 }
 
 static void to_json(nlohmann::json &p_json, const Class &p_class) {
@@ -130,6 +135,17 @@ static Relation readRelation(const nlohmann::json &p_json) {
   Relation relation(readInteger<size_t>(p_json.at("relation_id")));
   relation.setDestination(readInteger<size_t>(p_json.at("relation_dest")));
   relation.setType(readEnum<RelationType>(p_json.at("type"), RELATION_TYPES));
+
+  // Older diagrams have no intermediate points
+  if (p_json.contains("joints")) {
+    const auto &points = p_json.at("joints").get_ref<const nlohmann::json::array_t &>();
+    std::vector<glm::ivec2> joints;
+    joints.reserve(points.size());
+    for (const auto &point : points) {
+      joints.push_back(readVector(point));
+    }
+    relation.setJoints(std::move(joints));
+  }
   return relation;
 }
 

@@ -99,6 +99,7 @@ void ClassDiagramView::draw(DrawContext &p_context) {
       // Leave shortcuts to the focused diagram while no editor is active
       if (ImGui::IsWindowFocused() && !io.WantTextInput && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
         if (ImGui::IsKeyPressed(ImGuiKey_Delete, false)) {
+          m_relation_view.handleRemoveJoint(uml, p_context);
           m_class_view.handleRemoveClass(uml, p_context);
         } else if (io.KeyCtrl) {
           m_class_view.handleChangeAttributePosition(uml, p_context);
@@ -106,11 +107,13 @@ void ClassDiagramView::draw(DrawContext &p_context) {
         }
       }
 
-      // Finish picking existing items before adding a new one under the pointer
+      // Test the original path before a new joint changes its shape
       handleAddClass(uml, p_context);
-      for (const auto &[id, source] : uml.getClasses()) {
-        for (const auto &relation : source.getRelations()) {
-          m_relation_view.drawRelation(id, relation, uml);
+      m_relation_view.handleAddJoint(uml, p_context);
+      m_relation_view.handleDragJoint(uml, p_context);
+      for (auto &[id, source] : uml.getClasses()) {
+        for (auto &relation : source.getRelations()) {
+          m_relation_view.drawRelation(relation, uml, p_context);
         }
       }
       for (const auto &[id, value] : uml.getClasses()) {
@@ -143,7 +146,7 @@ void ClassDiagramView::handleAddClass(model::UML &p_uml, DrawContext &p_context)
     }
     for (const auto &relation : value.getRelations()) {
       const auto target = p_uml.getClass(relation.getDestination());
-      if (target && detail::overRelation(value, target->get(), relation.getType())) {
+      if (target && detail::overRelation(value, target->get(), relation)) {
         return;
       }
     }

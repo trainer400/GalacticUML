@@ -47,6 +47,14 @@ TEST_CASE("Each serializable model object can be read and written independently"
   checkDocument<model::Relation>(line.at("relations").at(0));
 }
 
+TEST_CASE("Relation joints round-trip in source order using diagram coordinates") {
+  auto document      = diagramDocument();
+  auto &relation     = document["classes"][0]["relations"][0];
+  relation["joints"] = { { -3, 6 }, { 9, 6 }, { 9, 4 } };
+  checkDocument<model::Relation>(relation);
+  checkDocument<model::UML>(document);
+}
+
 TEST_CASE("Model factories reject malformed input and invalid nested fields") {
   std::string broken = "{";
   CHECK_FALSE(model::UML::createFromJSON(broken));
@@ -61,6 +69,9 @@ TEST_CASE("Model factories reject malformed input and invalid nested fields") {
   SECTION("Wrong boolean type") { line["methods"][0]["param_list"][0]["const"] = 1; }
   SECTION("Unknown protection") { line["methods"][0]["protection"] = "INTERNAL"; }
   SECTION("Unknown relation type") { line["relations"][0]["type"] = "OTHER"; }
+  SECTION("Invalid joint list") { line["relations"][0]["joints"] = nullptr; }
+  SECTION("Incomplete joint") { line["relations"][0]["joints"] = { { 1, 2 }, { 3 } }; }
+  SECTION("Fractional joint") { line["relations"][0]["joints"] = { { 5, 2.5 } }; }
   SECTION("Negative ID") { line["id"] = -1; }
   SECTION("Fractional ID") { line["relations"][0]["relation_id"] = 1.5; }
   SECTION("Oversized coordinate") { line["pos"][0] = std::numeric_limits<unsigned int>::max(); }
